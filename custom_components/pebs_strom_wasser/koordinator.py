@@ -494,7 +494,8 @@ class Uebersicht:
         spot = {int(k): v for k, v in (self.daten.get("spot") or {}).items()}
         spot = markt.kuerzen(spot, heute, SPOT_TAGE)
         abgerufen = 0
-        for nr, (von, bis) in enumerate(markt.fehlende_tage(spot, heute, SPOT_TAGE)[:16]):
+        # neueste Tage zuerst: sie überschneiden sich mit den vorhandenen Stundenwerten des Netzbezugs
+        for nr, (von, bis) in enumerate(list(reversed(markt.fehlende_tage(spot, heute, SPOT_TAGE)))[:16]):
             if nr:
                 await asyncio.sleep(2)  # Energy-Charts begrenzt die Zahl der Abrufe
             try:

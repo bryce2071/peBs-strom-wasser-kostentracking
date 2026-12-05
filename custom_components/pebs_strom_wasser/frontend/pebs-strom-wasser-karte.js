@@ -3,7 +3,7 @@
  * Daten kommen per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.0.2";
+const VERSION = "1.0.3";
 const DOMAIN = "pebs_strom_wasser";
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
 
@@ -671,7 +671,7 @@ class PebsStromWasserKarte extends HTMLElement {
     const dyn = d.dynamisch;
     if (dyn) {
       const ms = dyn.monate || [];
-      teil += `<h3>Fest oder dynamisch?</h3><p class="klein">Ihr stündlicher Netzbezug der letzten ${dyn.tage} Tage, einmal zum festen Preis (${ct(dyn.ap_fix_ct)}), einmal zum Börsenpreis + ${ct(dyn.aufschlag_ct)} Aufschlag und ${eur0(dyn.grundpreis)} Grundpreis. Ihr Lastprofil zahlt ${dyn.profilfaktor ? `${fmtZahl(dyn.profilfaktor * 100, 0)} %` : "–"} des mittleren Börsenpreises.</p>
+      teil += `<h3>Fest oder dynamisch?</h3><p class="klein">Ihr stündlicher Netzbezug an ${dyn.tage} Tagen, für die Stundenwerte und Börsenpreise vorliegen – einmal zum festen Preis (${ct(dyn.ap_fix_ct)}), einmal zum Börsenpreis + ${ct(dyn.aufschlag_ct)} Aufschlag und ${eur0(dyn.grundpreis)} Grundpreis. Ihr Lastprofil zahlt ${dyn.profilfaktor ? `${fmtZahl(dyn.profilfaktor * 100, 0)} %` : "–"} des mittleren Börsenpreises.</p>
         ${this._saeulen({ labels: ms.map((m) => monat(m.monat)), gruppiert: true, reihen: [{ name: "fester Tarif", farbe: this._f("strom"), werte: ms.map((m) => m.fix) }, { name: "dynamisch", farbe: this._f("einspeisung"), werte: ms.map((m) => m.dynamisch) }] })}
         ${this._legende([["fester Tarif", this._f("strom")], ["dynamischer Tarif", this._f("einspeisung")]])}
         <div class="klein">Hochgerechnet aufs Jahr: dynamisch ${dyn.hochgerechnet_jahr < 0 ? `<span class="runter">${eur0(-dyn.hochgerechnet_jahr)} günstiger</span>` : `<span class="rauf">${eur0(dyn.hochgerechnet_jahr)} teurer</span>`} – ohne Verschieben von Laden und Heizen. Günstigste Stunden: ${(dyn.guenstigste_stunden || []).map((h) => `${h} Uhr`).join(", ")}.</div>
@@ -713,7 +713,7 @@ class PebsStromWasserKarte extends HTMLElement {
       l.ersparnis_eigen ? this._kachel("Ersparnis Eigenverbrauch", eur0(l.ersparnis_eigen), "12 Monate, zum jeweiligen Strompreis", "mdi:piggy-bank") : "",
       wp ? this._kachel("Wärmepumpe JAZ", fmtZahl(wp.jaz_12m || 0, 2), `${kwh(wp.strom_12m)} Strom → ${kwh(wp.waerme_12m)} Wärme${wp.monate && wp.monate < 12 ? ` (${wp.monate} von 12 Monaten)` : ""}`, "mdi:heat-pump") : "",
       wp?.kosten_12m ? this._kachel("Heizstrom (12 Mon.)", eur0(wp.kosten_12m), wp.ersparnis_12m ? `≈ ${eur0(wp.ersparnis_12m)} weniger als mit Gas` : "", "mdi:radiator") : "",
-      e.wallbox ? this._kachel("Wallbox (12 Mon.)", kwh(e.wallbox.kwh_12m), `≈ ${eur0(e.wallbox.kosten_12m)} · ≈ ${fmtZahl(e.wallbox.km_12m || 0, 0)} km`, "mdi:ev-station") : "",
+      e.wallbox ? this._kachel("Wallbox (12 Mon.)", kwh(e.wallbox.kwh_12m), [e.wallbox.kosten_12m ? `≈ ${eur0(e.wallbox.kosten_12m)}` : "", e.wallbox.km_12m ? `≈ ${fmtZahl(e.wallbox.km_12m, 0)} km (18 kWh/100 km)` : ""].filter(Boolean).join(" · "), "mdi:ev-station") : "",
     ].join("");
     let teil = kacheln ? `<section class="kacheln">${kacheln}</section>` : `<div class="leer klein">Keine verwertbaren Statistiken aus dem Energie-Dashboard gefunden.</div>`;
     const weg = e.verworfen?.monate || [];
