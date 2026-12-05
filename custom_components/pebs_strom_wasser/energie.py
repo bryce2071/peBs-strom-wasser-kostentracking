@@ -23,11 +23,15 @@ def _monate(ha_monate: dict[str, dict[str, float]], vs: list[dict[str, Any]], ct
         if bezug is not None and pv is not None and ein is not None:
             verlust = max(0.0, laden - entladen)
             verbrauch = bezug + pv - ein - verlust
-            eigen = max(0.0, pv - ein - verlust)
-            e.update({"verbrauch": round(verbrauch, 1), "eigen": round(eigen, 1),
-                      "autarkie": round(1 - bezug / verbrauch, 3) if verbrauch > 0 else None,
-                      "eigenquote": round(eigen / pv, 3) if pv > 0 else None})
-        if w.get("wp_strom") and w.get("wp_waerme"):
+            # mehr Einspeisung als Erzeugung oder negativer Verbrauch: die Zähler passen in dem Monat nicht zusammen
+            if ein <= pv * 1.02 + 5 and verbrauch > 0:
+                eigen = max(0.0, pv - ein - verlust)
+                e.update({"verbrauch": round(verbrauch, 1), "eigen": round(eigen, 1),
+                          "autarkie": round(1 - bezug / verbrauch, 3),
+                          "eigenquote": round(eigen / pv, 3) if pv > 0 else None})
+            else:
+                e["unstimmig"] = True
+        if w.get("wp_strom") and w.get("wp_waerme") and 1.5 <= w["wp_waerme"] / w["wp_strom"] <= 7:
             e["jaz"] = round(w["wp_waerme"] / w["wp_strom"], 2)
         tag = dt.date(int(m[:4]), int(m[5:]), 15)
         ap, gp = preis_am(vs, tag)
@@ -46,17 +50,35 @@ def _monate(ha_monate: dict[str, dict[str, float]], vs: list[dict[str, Any]], ct
     return aus
 
 
-def _summe(monate: list[dict[str, Any]], felder: tuple[str, ...]) -> dict[str, Any]:
+def _summe(monate: list[dict[str, Any]], felder: tuple[str, ...], mindest: int = 0) -> dict[str, Any]:
+    """Summen je Feld; mit ``mindest`` nur, wenn so viele Monate verwertbare Werte haben (sonst None)."""
     s: dict[str, Any] = {}
+    gueltig: dict[str, int] = {}
     for f in felder:
-        werte = [m[f] for m in monate if m.get(f) is not None]
-        s[f] = round(sum(werte), 1) if werte else None
-    if s.get("verbrauch") and s.get("bezug") is not None:
-        s["autarkie"] = round(1 - s["bezug"] / s["verbrauch"], 3)
-    if s.get("pv") and s.get("eigen") is not None:
-        s["eigenquote"] = round(s["eigen"] / s["pv"], 3)
-    if s.get("wp_strom") and s.get("wp_waerme"):
-        s["jaz"] = round(s["wp_waerme"] / s["wp_strom"], 2)
+        # PV-Erzeugung nur aus Monaten, in denen Bezug, PV und Einspeisung zusammenpassen: ist mehr eingespeist
+        # als erzeugt, ist die PV-Statistik des Monats unvollständig
+        werte = [m[f] for m in monate if m.get(f) is not None and not (f == "pv" and m.get("unstimmig"))]
+        if f == "pv" and any("verbrauch" in m or m.get("unstimmig") for m in monate):
+            werte = [m["pv"] for m in monate if m.get("verbrauch") is not None]
+        gueltig[f] = len(werte)
+        s[f] = round(sum(werte), 1) if werte and len(werte) >= mindest else None
+    # Autarkie und Eigenverbrauch nur aus Monaten, in denen Bezug, PV und Einspeisung zusammenpassen
+    stimmig = [m for m in monate if m.get("verbrauch") is not None]
+    if stimmig and len(stimmig) >= mindest:
+        verbrauch = sum(m["verbrauch"] for m in stimmig)
+        bezug = sum(m["bezug"] for m in stimmig)
+        pv = sum(m["pv"] for m in stimmig)
+        eigen = sum(m["eigen"] for m in stimmig)
+        s["autarkie"] = round(1 - bezug / verbrauch, 3) if verbrauch > 0 else None
+        s["eigenquote"] = round(eigen / pv, 3) if pv > 0 else None
+    else:
+        s["verbrauch"] = s["eigen"] = s["ersparnis_eigen"] = s["autarkie"] = s["eigenquote"] = None
+    # Arbeitszahl nur aus Monaten, in denen Strom und Wärme der Wärmepumpe vorliegen
+    wp = [m for m in monate if m.get("jaz")]
+    if wp and len(wp) >= mindest:
+        s["jaz"] = round(sum(m["wp_waerme"] for m in wp) / sum(m["wp_strom"] for m in wp), 2)
+    s["monate_gueltig"] = gueltig
+    s["monate_stimmig"] = len(stimmig)
     return s
 
 
@@ -107,7 +129,7 @@ def auswerten(ha: dict[str, Any], belege: list[dict[str, Any]], eingaben: dict[s
         ms = [m for m in monate if m["monat"].startswith(str(j))]
         jahre.append({"jahr": j, "monate": len(ms), **_summe(ms, FELDER)})
     voll = [m for m in monate if m["monat"] < heute.strftime("%Y-%m")][-12:]
-    letzte12 = _summe(voll, FELDER) if len(voll) == 12 else None
+    letzte12 = _summe(voll, FELDER, mindest=10) if len(voll) == 12 else None
     # Gas (vor der Wärmepumpe) und Vergleich je Heizperiode (Oktober bis September)
     gas_rg = abrechnungen(belege, eingaben.get("abrechnungen") or [], "gas")
     gas_preis = None
@@ -123,8 +145,10 @@ def auswerten(ha: dict[str, Any], belege: list[dict[str, Any]], eingaben: dict[s
     if monate:
         start = int(monate[0]["monat"][:4])
         for j in range(start - 1, heute.year + 1):
-            ms = [m for m in monate if f"{j}-10" <= m["monat"] <= f"{j + 1}-09"]
-            if len(ms) < 6 or not any(m.get("wp_strom") for m in ms):
+            ms = [m for m in monate if f"{j}-10" <= m["monat"] <= f"{j + 1}-09" and m["monat"] < heute.strftime("%Y-%m")]
+            # nur Heizperioden, in denen jeder Monat Strom und Wärme der Wärmepumpe hat – Lücken würden die
+            # Wärmepumpe billiger aussehen lassen, als sie ist
+            if len(ms) < 3 or not all(m.get("jaz") for m in ms):
                 continue
             s = _summe(ms, ("wp_strom", "wp_waerme", "kosten_wp"))
             p: dict[str, Any] = {"periode": f"{j}/{str(j + 1)[2:]}", "art": "waermepumpe", "monate": len(ms),
@@ -138,15 +162,21 @@ def auswerten(ha: dict[str, Any], belege: list[dict[str, Any]], eingaben: dict[s
                     p["ersparnis"] = round(p["gas_gleichwertig_kosten"] - s["kosten_wp"], 2)
             perioden.append(p)
     wp = None
-    if letzte12 and letzte12.get("wp_strom"):
-        wp = {"strom_12m": letzte12["wp_strom"], "waerme_12m": letzte12.get("wp_waerme"), "jaz_12m": letzte12.get("jaz"),
-              "kosten_12m": letzte12.get("kosten_wp"), "gas_preis_ct": gas_preis,
+    wp_monate = [m for m in voll if m.get("jaz")] if len(voll) == 12 else []
+    if len(wp_monate) >= 10:
+        # Strom, Wärme und Kosten aus denselben Monaten, damit Arbeitszahl und Vergleich zusammenpassen
+        strom_wp = round(sum(m["wp_strom"] for m in wp_monate), 1)
+        waerme_wp = round(sum(m["wp_waerme"] for m in wp_monate), 1)
+        mit_preis = [m for m in wp_monate if m.get("kosten_wp") is not None]
+        kosten_wp = round(sum(m["kosten_wp"] for m in mit_preis), 2) if len(mit_preis) == len(wp_monate) else None
+        wp = {"strom_12m": strom_wp, "waerme_12m": waerme_wp, "jaz_12m": round(waerme_wp / strom_wp, 2),
+              "monate": len(wp_monate), "kosten_12m": kosten_wp, "gas_preis_ct": gas_preis,
               "hinweis": "Kosten mit dem vollen Strompreis gerechnet – der Anteil aus PV und Speicher ist in "
                          "Wirklichkeit günstiger."}
-        if gas_preis and letzte12.get("wp_waerme"):
-            wp["gas_gleichwertig_kosten"] = round(letzte12["wp_waerme"] / GAS_WIRKUNGSGRAD * gas_preis / 100, 2)
-            if letzte12.get("kosten_wp"):
-                wp["ersparnis_12m"] = round(wp["gas_gleichwertig_kosten"] - letzte12["kosten_wp"], 2)
+        if gas_preis:
+            wp["gas_gleichwertig_kosten"] = round(waerme_wp / GAS_WIRKUNGSGRAD * gas_preis / 100, 2)
+            if kosten_wp is not None:
+                wp["ersparnis_12m"] = round(wp["gas_gleichwertig_kosten"] - kosten_wp, 2)
     # Förderung (KfW) und § 14a
     kfw = None
     for b in belege:
@@ -161,4 +191,4 @@ def auswerten(ha: dict[str, Any], belege: list[dict[str, Any]], eingaben: dict[s
     return {"monate": monate[-36:], "jahre": jahre, "letzte12": letzte12, "einspeisung": einspeisung,
             "gas": {"abrechnungen": gas_rg, "preis_ct": gas_preis}, "heizperioden": perioden, "waermepumpe": wp,
             "wallbox": wallbox, "kfw": kfw, "paragraph14a": p14a, "stand": iso(heute),
-            "naechste_jahre": iso(plus_monate(heute, 12))}
+            "naechste_jahre": iso(plus_monate(heute, 12)), "verworfen": ha.get("verworfen") or {}}

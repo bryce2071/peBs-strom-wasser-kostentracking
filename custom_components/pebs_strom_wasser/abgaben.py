@@ -36,6 +36,10 @@ def bodenrichtwert_aus_steuer(jahr: float, flaeche: float, hebesatz: float, wohn
     return round(jahr / (hebesatz / 100) / messzahl / flaeche, 2)
 
 
+HAUS_POSTEN = re.compile(r"grundsteuer|rundfunk|abfall|m[üu]ll|wasser|strom|\bgas\b|erdgas|schornstein|kaminfeger|"
+                        r"kehr|geb[äa]ude|hausrat|wohngeb|hausgeld|heizung|w[äa]rmepumpe|wartung", re.IGNORECASE)
+
+
 def finanzguru_posten(belege: list[dict[str, Any]], heute: dt.date) -> list[dict[str, Any]]:
     """Seltener als monatlich abgebuchte Verträge aus der Finanzguru-Vorschau (neuester Stand je Posten)."""
     posten: dict[tuple[str, str, str, int], dict[str, Any]] = {}
@@ -53,6 +57,7 @@ def finanzguru_posten(belege: list[dict[str, Any]], heute: dt.date) -> list[dict
         p["jahr"] = round(p["betrag"] * je, 2)
         gesehen = d(p.get("gesehen"))
         p["veraltet"] = bool(gesehen and (heute - gesehen).days > 400)
+        p["haus"] = bool(HAUS_POSTEN.search(p["name"]))
         aus.append(p)
     return sorted(aus, key=lambda p: -p["jahr"])
 

@@ -3,7 +3,7 @@
  * Daten kommen per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.0.1";
+const VERSION = "1.0.2";
 const DOMAIN = "pebs_strom_wasser";
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
 
@@ -685,9 +685,9 @@ class PebsStromWasserKarte extends HTMLElement {
         <label>Verbrauch (kWh/Jahr)<input name="kwh" inputmode="decimal" value="${s.kwh_jahr || ""}"></label>
         <div class="ergebnis"></div></form>`;
     const rech = s.abrechnungen || [];
-    if (rech.length) teil += `<h3>Abrechnungen</h3>${this._tabelle(["Zeitraum", "Lieferant", "kWh", "Betrag", "ct/kWh", "Ergebnis", "Dokument"], rech.slice().reverse().map((r) => [`${datum(r.von)} – ${datum(r.bis)}${r.schluss ? " (Schluss)" : ""}`, esc(r.lieferant || ""), fmtZahl(r.kwh || 0, 0), eur(r.brutto), r.ct_effektiv ? fmtZahl(r.ct_effektiv, 2) : "–", r.ergebnis ? (r.ergebnis < 0 ? `<span class="runter">${eur(-r.ergebnis)} Guthaben</span>` : `<span class="rauf">${eur(r.ergebnis)}</span>`) : "–", (r.dokumente || []).map((x) => (x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">öffnen</a>` : esc(x.quelle || ""))).join(" ")]))}`;
+    if (rech.length) teil += `<h3>Abrechnungen</h3>${this._tabelle(["Zeitraum", "Lieferant", "kWh", "Betrag", "ct/kWh", "Ergebnis", "Dokument"], rech.slice().reverse().map((r) => [`${datum(r.von)} – ${datum(r.bis)}${r.schluss ? " (Schluss)" : ""}${r.korrigiert ? " <small>(korrigierte Fassung)</small>" : ""}`, esc(r.lieferant || ""), fmtZahl(r.kwh || 0, 0), eur(r.brutto), r.ct_effektiv ? fmtZahl(r.ct_effektiv, 2) : "–", r.ergebnis ? (r.ergebnis < 0 ? `<span class="runter">${eur(-r.ergebnis)} Guthaben</span>` : `<span class="rauf">${eur(r.ergebnis)}</span>`) : "–", (r.dokumente || []).map((x) => (x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">öffnen</a>` : esc(x.quelle || ""))).join(" ")]))}`;
     const zs = (s.zaehler || []).slice(-14).reverse();
-    teil += `<h3>Zählerstände</h3>${zs.length ? this._tabelle(["Datum", "Stand", "Zähler", "Quelle"], zs.map((z) => [datum(z.datum), `${fmtZahl(z.stand, 0)} kWh`, esc(z.nummer || z.zaehler || ""), `${esc({ paperless: "Paperless", drive: "Synology Drive", mail: "Mail", hand: "von Hand", home_assistant: z.fortgeschrieben ? `Home Assistant (seit ${datum(z.seit)} fortgeschrieben)` : "Home Assistant" }[z.quelle] || z.quelle || "")}${z.quelle === "hand" && z.id ? ` <a data-aktion="loeschen" data-dienst="zaehlerstand_eintragen" data-id="${esc(z.id)}">löschen</a>` : ""}`])) : ""}
+    teil += `<h3>Zählerstände</h3>${zs.length ? this._tabelle(["Datum", "Stand", "Zähler", "Quelle"], zs.map((z) => [datum(z.datum), `${fmtZahl(z.stand, 0)} kWh`, esc(z.nummer || z.zaehler || ""), `${esc({ paperless: "Paperless", drive: "Synology Drive", mail: "Mail", hand: "von Hand", home_assistant: z.fortgeschrieben ? `Home Assistant (seit ${datum(z.seit)} fortgeschrieben)` : "Home Assistant" }[z.quelle] || z.quelle || "")}${z.ersetzt ? ` <small>(ersetzt ${fmtZahl(z.ersetzt, 0)} aus einer älteren Fassung)</small>` : ""}${z.quelle === "hand" && z.id ? ` <a data-aktion="loeschen" data-dienst="zaehlerstand_eintragen" data-id="${esc(z.id)}">löschen</a>` : ""}`])) : ""}
       <details class="neu"><summary>Zählerstand eintragen</summary><form class="formular reihe" data-form="zaehler"><input type="hidden" name="sparte" value="strom">
         <label>Datum<input type="date" name="datum" value="${new Date().toISOString().slice(0, 10)}"></label><label>Stand (kWh)<input name="stand" inputmode="decimal"></label><label>Zählernummer<input name="zaehler"></label>
         <div class="knoepfe"><button class="knopf" type="submit">Speichern</button></div></form></details>
@@ -711,11 +711,18 @@ class PebsStromWasserKarte extends HTMLElement {
       l.autarkie !== undefined && l.autarkie !== null ? this._kachel("Autarkie", proz(l.autarkie), `Netzbezug ${kwh(l.bezug)}`, "mdi:home-lightning-bolt") : "",
       l.einspeisung ? this._kachel("Einspeisung (12 Mon.)", kwh(l.einspeisung), l.erloes ? `≈ ${eur0(l.erloes)} Vergütung` : "", "mdi:transmission-tower-export") : "",
       l.ersparnis_eigen ? this._kachel("Ersparnis Eigenverbrauch", eur0(l.ersparnis_eigen), "12 Monate, zum jeweiligen Strompreis", "mdi:piggy-bank") : "",
-      wp ? this._kachel("Wärmepumpe JAZ", fmtZahl(wp.jaz_12m || 0, 2), `${kwh(wp.strom_12m)} Strom → ${kwh(wp.waerme_12m)} Wärme`, "mdi:heat-pump") : "",
+      wp ? this._kachel("Wärmepumpe JAZ", fmtZahl(wp.jaz_12m || 0, 2), `${kwh(wp.strom_12m)} Strom → ${kwh(wp.waerme_12m)} Wärme${wp.monate && wp.monate < 12 ? ` (${wp.monate} von 12 Monaten)` : ""}`, "mdi:heat-pump") : "",
       wp?.kosten_12m ? this._kachel("Heizstrom (12 Mon.)", eur0(wp.kosten_12m), wp.ersparnis_12m ? `≈ ${eur0(wp.ersparnis_12m)} weniger als mit Gas` : "", "mdi:radiator") : "",
       e.wallbox ? this._kachel("Wallbox (12 Mon.)", kwh(e.wallbox.kwh_12m), `≈ ${eur0(e.wallbox.kosten_12m)} · ≈ ${fmtZahl(e.wallbox.km_12m || 0, 0)} km`, "mdi:ev-station") : "",
     ].join("");
-    let teil = kacheln ? `<section class="kacheln">${kacheln}</section>` : `<div class="leer klein">Keine Statistiken aus dem Energie-Dashboard gefunden.</div>`;
+    let teil = kacheln ? `<section class="kacheln">${kacheln}</section>` : `<div class="leer klein">Keine verwertbaren Statistiken aus dem Energie-Dashboard gefunden.</div>`;
+    const weg = e.verworfen?.monate || [];
+    if (weg.length || e.verworfen?.stunden || (l.monate_gueltig && Object.values(l.monate_gueltig).some((n) => n && n < 12))) {
+      const gruppen = {};
+      weg.forEach((x) => { (gruppen[`${x.name} (${x.grund})`] = gruppen[`${x.name} (${x.grund})`] || []).push(monat(x.monat)); });
+      teil += `<div class="hinweis"><b>Langzeitstatistik mit Lücken:</b> ${Object.entries(gruppen).map(([k, ms]) => `${esc(k)}: ${ms.slice(-8).join(", ")}${ms.length > 8 ? ` (+${ms.length - 8})` : ""}`).join(" · ") || "einzelne Monate unvollständig"}.
+        ${e.verworfen?.stunden ? ` ${e.verworfen.stunden} Stundenwerte mit unmöglichen Sprüngen ausgelassen.` : ""} Diese Monate fehlen in den Diagrammen; Kennzahlen für 12 Monate erscheinen erst, wenn mindestens 10 Monate stimmig sind. Ursache sind meist Zähler, die kurz 0 melden; einzelne Ausreißer lassen sich unter Werkzeuge → Statistik korrigieren.</div>`;
+    }
     teil += this._hinweise("energie");
     const ms = (e.monate || []).slice(-24);
     if (ms.some((m) => m.pv || m.bezug)) {
@@ -829,8 +836,8 @@ class PebsStromWasserKarte extends HTMLElement {
       <div class="klein">Bodenrichtwert zum 01.01.2022 aus <a href="${esc(d.quellen?.boris?.url || "")}" target="_blank" rel="noopener">BORIS-BW</a>.</div>
       <h3>Darauf achten</h3><ul class="tipps">${(d.texte?.grundsteuer_tipps || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
       ${this._quellen(["fa_bw_grundsteuer", "bfh_bw", "hebesaetze", "grstg_28"].map((q) => d.quellen?.[q]).filter(Boolean))}`;
-    const fg = (a.finanzguru || []).filter((p) => !p.veraltet);
-    if (fg.length) teil += `<h3>Seltene Abbuchungen (Finanzguru)</h3>${this._tabelle(["Posten", "Rhythmus", "fällig", "Betrag", "im Jahr"], fg.map((p) => [esc(p.name), esc(p.rhythmus), esc(p.tag), eur(p.betrag), eur0(p.jahr)]))}<div class="klein">Aus den monatlichen Vorschau-Mails von Finanzguru (zuletzt ${datum(fg[0]?.gesehen)}).</div>`;
+    const fg = (a.finanzguru || []).filter((p) => !p.veraltet && p.haus);
+    if (fg.length) teil += `<h3>Abbuchungen rund ums Haus (Finanzguru)</h3>${this._tabelle(["Posten", "Rhythmus", "fällig", "Betrag", "im Jahr"], fg.map((p) => [esc(p.name), esc(p.rhythmus), esc(p.tag), eur(p.betrag), eur0(p.jahr)]))}<div class="klein">Aus den monatlichen Vorschau-Mails von Finanzguru (zuletzt ${datum(fg[0]?.gesehen)}).</div>`;
     const abf = a.abfall?.jahre || [];
     if (abf.length) teil += `<h3>Abfallgebühren</h3>${this._tabelle(["Jahr", "Abrechnung", "Vorauszahlung"], abf.map((j) => [String(j.jahr), eur(j.betrag), eur(j.vorauszahlung)]))}`;
     return teil;

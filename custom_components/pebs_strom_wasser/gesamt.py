@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import abgaben, auswertung, energie, markt, ordnung, strom, vorsorge, wasser, wissen
+from . import abgaben, auswertung, energie, markt, ordnung, statistik, strom, vorsorge, wasser, wissen
 
 
 def belege_aus(daten: dict[str, Any]) -> list[dict[str, Any]]:
@@ -25,6 +25,11 @@ def berechnen(k: dict[str, Any], daten: dict[str, Any], ha: dict[str, Any], spot
               version: str, stand: str) -> dict[str, Any]:
     heute = k["heute"]
     belege = belege_aus(daten)
+    # Langzeitstatistik ohne Sprünge und Lücken (Zähler, die kurz 0 melden, verfälschen sonst alles)
+    monate, verworfen = statistik.monate_bereinigen(ha.get("monate") or {})
+    stunden, stunden_weg = statistik.stunden_bereinigen(ha.get("stunden_bezug") or {})
+    ha = {**ha, "monate": monate, "stunden_bezug": stunden,
+          "verworfen": {"monate": verworfen, "stunden": stunden_weg}}
     e = daten.get("eingaben") or {}
     opt = k["opt"]
     s = strom.auswerten(belege, e, ha, heute, k.get("tz"))

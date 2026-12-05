@@ -19,12 +19,29 @@ LUECKE_TAGE = 40
 # ---------------------------------------------------------------- Abrechnungen
 
 def _mehr_felder(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
-    """Zwei Fassungen derselben Rechnung zusammenführen (Paperless und Drive, Mail-Anhang)."""
-    haupt, neben = (a, b) if len(a) >= len(b) else (b, a)
-    aus = {**neben, **{k: v for k, v in haupt.items() if v is not None}}
+    """Zwei Fassungen derselben Rechnung zusammenführen (Paperless und Drive, Mail-Anhang).
+
+    Weichen Menge oder Betrag ab, ist eine davon eine korrigierte Rechnung (z. B. nach eigener Ablesung statt
+    Schätzung): dann gilt allein die neuere Fassung.
+    """
+    abweichend = any(a.get(k) and b.get(k) and abs(float(a[k]) - float(b[k])) > 0.5
+                     for k in ("kwh", "m3", "brutto", "gesamt", "betrag"))
+    datum_a, datum_b = str(a.get("rechnungsdatum") or ""), str(b.get("rechnungsdatum") or "")
+    if abweichend and datum_a != datum_b:
+        neuer, alt = (a, b) if datum_a > datum_b else (b, a)
+        aus = {**neuer, "korrigiert": True, "ersetzt": alt.get("dokumente")}
+    else:
+        haupt, neben = (a, b) if len(a) >= len(b) else (b, a)
+        aus = {**neben, **{k: v for k, v in haupt.items() if v is not None}}
     aus["dokumente"] = (a.get("dokumente") or []) + [x for x in (b.get("dokumente") or [])
                                                     if x not in (a.get("dokumente") or [])]
     return aus
+
+
+def _vorrang(z: dict[str, Any]) -> tuple[bool, str, bool]:
+    """Zwei Stände am selben Tag: eigene Eingabe vor dem neuesten Dokument (korrigierte Rechnung nach Ablesung)."""
+    return (z.get("quelle") == "hand", str((z.get("dokument") or {}).get("datum") or ""),
+            z.get("quelle") != "home_assistant")
 
 
 def abrechnungen(belege: list[dict[str, Any]], hand: list[dict[str, Any]], sparte: str = "strom"
@@ -96,14 +113,16 @@ def zaehlerstaende(belege: list[dict[str, Any]], hand: list[dict[str, Any]], ha:
         reihen.setdefault(nr, []).append(z)
     aus = []
     for nr, r in reihen.items():
-        r.sort(key=lambda z: (z["datum"], z["stand"]))
         nummern = [x["nummer"] for x in r if x.get("nummer")]
         anzeige = max(set(nummern), key=nummern.count) if nummern else None
-        gesehen = set()
+        je_tag: dict[str, dict[str, Any]] = {}
         for z in r:
-            if (z["datum"], z["stand"]) in gesehen:
-                continue
-            gesehen.add((z["datum"], z["stand"]))
+            alt = je_tag.get(z["datum"])
+            if alt is None or _vorrang(z) > _vorrang(alt):
+                if alt is not None and alt["stand"] != z["stand"]:
+                    z = {**z, "ersetzt": alt["stand"]}
+                je_tag[z["datum"]] = z
+        for z in sorted(je_tag.values(), key=lambda x: x["datum"]):
             aus.append({**z, "zaehler": nr, "nummer": anzeige})
     aus.sort(key=lambda z: (z["datum"], z["zaehler"]))
     return aus

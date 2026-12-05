@@ -121,7 +121,9 @@ class Uebersicht:
         await self.speicher.async_save(self.daten)
 
     async def async_start(self) -> None:
-        await self.async_aktualisieren("Start", holen=False)
+        # erste Auswertung im Hintergrund: die Einrichtung wartet nicht auf die Langzeitstatistik
+        self.entry.async_create_background_task(self.hass, self.async_aktualisieren("Start", holen=False),
+                                                f"{DOMAIN}_start")
         self._abmelden.append(async_call_later(self.hass, START_VERZOEGERUNG_S, self._zeitplan))
         stunden = max(1, int(self.opt.get(CONF_INTERVALL) or 12))
         self._abmelden.append(async_track_time_interval(self.hass, self._zeitplan, dt.timedelta(hours=stunden)))
@@ -492,7 +494,9 @@ class Uebersicht:
         spot = {int(k): v for k, v in (self.daten.get("spot") or {}).items()}
         spot = markt.kuerzen(spot, heute, SPOT_TAGE)
         abgerufen = 0
-        for von, bis in markt.fehlende_tage(spot, heute, SPOT_TAGE)[:16]:
+        for nr, (von, bis) in enumerate(markt.fehlende_tage(spot, heute, SPOT_TAGE)[:16]):
+            if nr:
+                await asyncio.sleep(2)  # Energy-Charts begrenzt die Zahl der Abrufe
             try:
                 unix, preise = await quellen.spot_holen(self.hass, von, bis)
             except (quellen.QuellenFehler, TimeoutError, OSError, ValueError) as err:
