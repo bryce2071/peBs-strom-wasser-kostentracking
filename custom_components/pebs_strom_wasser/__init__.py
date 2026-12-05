@@ -1,0 +1,209 @@
+"""peBs Strom & Wasser – Strom- und Wasserkosten, Verträge, Grundsteuer, Erbe & Vorsorge und Ordnung in Paperless.
+
+Liest Rechnungen, Verträge und Bescheide aus Paperless-ngx und Synology Drive (WebDAV), Versorger-Mails und die
+Finanzguru-Vorschau per IMAP, Verbrauch und Erzeugung aus den Statistiken des Energie-Dashboards und
+Börsenstrompreise für die Simulation eines dynamischen Tarifs. Daraus entstehen Verträge mit Fristen, Kosten je
+Jahr, Prognosen, Hinweise mit Ersparnis und ein Kalender. Die Karte ``custom:pebs-strom-wasser-karte`` wird
+automatisch auf allen Dashboards geladen.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import voluptuous as vol
+from homeassistant.components import frontend
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
+
+from .const import (
+    ANTWORTEN,
+    CHECKLISTE_STATUS,
+    DIENST_ABRECHNUNG,
+    DIENST_AKTUALISIEREN,
+    DIENST_ANTWORT,
+    DIENST_CHECKLISTE,
+    DIENST_DATEN,
+    DIENST_GRUNDSTEUER,
+    DIENST_PROBELAUF,
+    DIENST_TARIF,
+    DIENST_ZAEHLER,
+    DOMAIN,
+    KARTE_URL,
+    SPARTEN,
+    STATIC_URL,
+)
+from .koordinator import Uebersicht
+
+PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.CALENDAR]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+type StromWasserConfigEntry = ConfigEntry[Uebersicht]
+
+_ZAHL = vol.Any(None, vol.Coerce(float))
+_TEXT = vol.Any(None, cv.string)
+SCHEMA_TARIF = vol.Schema({
+    vol.Optional("id"): cv.string, vol.Optional("loeschen"): cv.string,
+    vol.Optional("sparte", default="strom"): vol.In(SPARTEN), vol.Optional("lieferant"): _TEXT,
+    vol.Optional("tarif"): _TEXT, vol.Optional("beginn"): _TEXT, vol.Optional("ende"): _TEXT,
+    vol.Optional("ap_ct_brutto"): _ZAHL, vol.Optional("gp_monat_brutto"): _ZAHL, vol.Optional("bonus_eur"): _ZAHL,
+    vol.Optional("bonus_datum"): _TEXT, vol.Optional("preisgarantie_bis"): _TEXT,
+    vol.Optional("laufzeit_monate"): _ZAHL, vol.Optional("kuendigungsfrist_monate"): _ZAHL,
+    vol.Optional("abschlag_eur"): _ZAHL, vol.Optional("notiz"): _TEXT,
+})
+SCHEMA_ZAEHLER = vol.Schema({
+    vol.Optional("id"): cv.string, vol.Optional("loeschen"): cv.string,
+    vol.Optional("sparte", default="strom"): vol.In(SPARTEN), vol.Optional("datum"): _TEXT,
+    vol.Optional("stand"): _ZAHL, vol.Optional("zaehler"): _TEXT,
+})
+SCHEMA_ABRECHNUNG = vol.Schema({
+    vol.Optional("id"): cv.string, vol.Optional("loeschen"): cv.string,
+    vol.Optional("sparte", default="wasser"): vol.In(SPARTEN), vol.Optional("von"): _TEXT, vol.Optional("bis"): _TEXT,
+    vol.Optional("menge"): _ZAHL, vol.Optional("kosten"): _ZAHL, vol.Optional("abschlag_neu"): _ZAHL,
+    vol.Optional("lieferant"): _TEXT, vol.Optional("notiz"): _TEXT,
+})
+SCHEMA_GRUNDSTEUER = vol.Schema({
+    vol.Optional("id"): cv.string, vol.Optional("loeschen"): cv.string, vol.Optional("objekt"): _TEXT,
+    vol.Optional("abbuchung"): _TEXT, vol.Optional("jahresbetrag"): _ZAHL, vol.Optional("flaeche"): _ZAHL,
+    vol.Optional("bodenrichtwert"): _ZAHL, vol.Optional("hebesatz"): _ZAHL, vol.Optional("messbetrag"): _ZAHL,
+    vol.Optional("grundsteuerwert"): _ZAHL, vol.Optional("anteil"): _ZAHL, vol.Optional("notiz"): _TEXT,
+})
+SCHEMA_ANTWORT = vol.Schema({vol.Required("hinweis_id"): cv.string, vol.Required("antwort"): vol.In(ANTWORTEN),
+                             vol.Optional("notiz"): cv.string})
+SCHEMA_CHECKLISTE = vol.Schema({vol.Required("punkt"): cv.string, vol.Required("status"): vol.In(CHECKLISTE_STATUS),
+                                vol.Optional("notiz"): cv.string})
+SCHEMA_PROBE = vol.Schema({vol.Required("text"): cv.string, vol.Optional("titel", default=""): cv.string})
+
+
+def _uebersicht(hass: HomeAssistant) -> Uebersicht:
+    for eintrag in hass.config_entries.async_entries(DOMAIN):
+        if eintrag.state is ConfigEntryState.LOADED:
+            return eintrag.runtime_data
+    raise ServiceValidationError("peBs Strom & Wasser ist nicht eingerichtet oder noch nicht geladen.")
+
+
+def _datum_pruefen(d: dict[str, Any], *felder: str) -> None:
+    import datetime as dt  # noqa: PLC0415
+
+    for f in felder:
+        if d.get(f):
+            try:
+                dt.date.fromisoformat(str(d[f])[:10])
+            except ValueError as err:
+                raise ServiceValidationError(f"„{f}“ bitte als Datum JJJJ-MM-TT angeben.") from err
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Dienste einmalig anmelden (sie greifen auf den geladenen Eintrag zu)."""
+
+    async def _aktualisieren(call: ServiceCall) -> ServiceResponse:
+        return await _uebersicht(hass).async_aktualisieren("Dienst", holen=True)
+
+    async def _daten(call: ServiceCall) -> ServiceResponse:
+        u = _uebersicht(hass)
+        return {**u.ergebnis, "status": u.status}
+
+    async def _tarif(call: ServiceCall) -> ServiceResponse:
+        d = dict(call.data)
+        loeschen = d.pop("loeschen", None)
+        if not loeschen and not d.get("id") and (not d.get("lieferant") or not d.get("beginn")):
+            raise ServiceValidationError("Für einen neuen Tarif bitte mindestens Lieferant und Beginn angeben.")
+        _datum_pruefen(d, "beginn", "ende", "bonus_datum", "preisgarantie_bis")
+        return await _uebersicht(hass).async_liste("tarife", d, loeschen)
+
+    async def _zaehler(call: ServiceCall) -> ServiceResponse:
+        d = dict(call.data)
+        loeschen = d.pop("loeschen", None)
+        if not loeschen and (not d.get("datum") or d.get("stand") is None):
+            raise ServiceValidationError("Bitte Datum und Zählerstand angeben.")
+        _datum_pruefen(d, "datum")
+        return await _uebersicht(hass).async_liste("zaehler", d, loeschen)
+
+    async def _abrechnung(call: ServiceCall) -> ServiceResponse:
+        d = dict(call.data)
+        loeschen = d.pop("loeschen", None)
+        if not loeschen and (not d.get("von") or not d.get("bis") or d.get("menge") is None):
+            raise ServiceValidationError("Bitte Zeitraum (von, bis) und Menge angeben.")
+        _datum_pruefen(d, "von", "bis")
+        kosten = d.pop("kosten", None)
+        if kosten is not None:
+            d[{"wasser": "gesamt", "einspeisung": "betrag"}.get(d.get("sparte", "wasser"), "brutto")] = kosten
+        return await _uebersicht(hass).async_liste("abrechnungen", d, loeschen)
+
+    async def _grundsteuer(call: ServiceCall) -> ServiceResponse:
+        d = dict(call.data)
+        loeschen = d.pop("loeschen", None)
+        if not loeschen and not d.get("objekt"):
+            raise ServiceValidationError("Bitte das Objekt (z. B. Straße und Hausnummer) angeben.")
+        return await _uebersicht(hass).async_liste("grundsteuer", d, loeschen)
+
+    async def _antwort(call: ServiceCall) -> ServiceResponse:
+        return await _uebersicht(hass).async_beantworten(call.data["hinweis_id"], call.data["antwort"],
+                                                        call.data.get("notiz"))
+
+    async def _checkliste(call: ServiceCall) -> ServiceResponse:
+        return await _uebersicht(hass).async_checkliste(call.data["punkt"], call.data["status"],
+                                                       call.data.get("notiz"))
+
+    async def _probelauf(call: ServiceCall) -> ServiceResponse:
+        return await _uebersicht(hass).async_probelauf(call.data["text"], call.data.get("titel") or "")
+
+    def anmelden(name: str, funktion: Any, schema: vol.Schema | None, antwort: SupportsResponse) -> None:
+        hass.services.async_register(DOMAIN, name, funktion, schema=schema, supports_response=antwort)
+
+    optional = SupportsResponse.OPTIONAL
+    anmelden(DIENST_AKTUALISIEREN, _aktualisieren, None, optional)
+    anmelden(DIENST_DATEN, _daten, None, SupportsResponse.ONLY)
+    anmelden(DIENST_TARIF, _tarif, SCHEMA_TARIF, optional)
+    anmelden(DIENST_ZAEHLER, _zaehler, SCHEMA_ZAEHLER, optional)
+    anmelden(DIENST_ABRECHNUNG, _abrechnung, SCHEMA_ABRECHNUNG, optional)
+    anmelden(DIENST_GRUNDSTEUER, _grundsteuer, SCHEMA_GRUNDSTEUER, optional)
+    anmelden(DIENST_ANTWORT, _antwort, SCHEMA_ANTWORT, optional)
+    anmelden(DIENST_CHECKLISTE, _checkliste, SCHEMA_CHECKLISTE, optional)
+    anmelden(DIENST_PROBELAUF, _probelauf, SCHEMA_PROBE, SupportsResponse.ONLY)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: StromWasserConfigEntry) -> bool:
+    u = Uebersicht(hass, entry)
+    entry.runtime_data = u
+    await u.async_laden()
+    entry.async_on_unload(u.async_stop)
+    await _karte_anmelden(hass)
+    entry.async_on_unload(lambda: _karte_abmelden(hass))
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await u.async_start()
+    entry.async_on_unload(entry.add_update_listener(_optionen_geaendert))
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: StromWasserConfigEntry) -> bool:
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def _optionen_geaendert(hass: HomeAssistant, entry: StromWasserConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def _karte_anmelden(hass: HomeAssistant) -> None:
+    """Karte ausliefern und auf allen Dashboards laden (keine Dashboard-Ressource nötig)."""
+    merker = hass.data.setdefault(DOMAIN, {})
+    if not merker.get("statisch"):
+        await hass.http.async_register_static_paths(
+            [StaticPathConfig(STATIC_URL, str(Path(__file__).parent / "frontend"), True)]
+        )
+        merker["statisch"] = True
+    frontend.add_extra_js_url(hass, KARTE_URL)
+    merker["karte"] = True
+
+
+def _karte_abmelden(hass: HomeAssistant) -> None:
+    merker = hass.data.setdefault(DOMAIN, {})
+    if merker.pop("karte", False):
+        frontend.remove_extra_js_url(hass, KARTE_URL)

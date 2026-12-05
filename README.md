@@ -1,0 +1,89 @@
+# peBs Strom & Wasser
+
+Kosten-Tracking für **Strom, Heizung & PV, Wasser, Grundsteuer und Abgaben** in Home Assistant – automatisch aus den
+Rechnungen, Verträgen und Bescheiden in **Paperless-ngx**, **Synology Drive** und dem **Mailpostfach**, verbunden mit
+den Zählern aus dem **Energie-Dashboard**. Dazu ein Bereich **Erbe & Vorsorge** mit Checkliste und
+Erbschaftsteuer-Rechner und ein Bereich **Ordnung**, der Paperless durchzählt und Aufräumvorschläge macht.
+
+*English: Cost tracking for electricity, heating & PV, water, property tax and fees in Home Assistant, built
+automatically from bills, contracts and notices in Paperless-ngx, Synology Drive (WebDAV) and an IMAP mailbox,
+combined with the meters of the energy dashboard. Includes an estate-planning checklist with an inheritance-tax
+calculator and a Paperless housekeeping report. German user interface. Not legal, tax or energy advice.*
+
+> Sachliche Übersicht mit Quellen – **keine Rechts-, Steuer- oder Energieberatung**. Richtwerte, Steuersätze und
+> Tarife stehen mit Stand und Quelle in `wissen.py`.
+
+## Funktionen
+
+- **Strom:** Verträge mit Lieferant, Tarif, Arbeits- und Grundpreis, Bonus, Preisgarantie, Mindestlaufzeit,
+  Kündigungsfrist und letztem Kündigungstag; Lieferanten im Zeitverlauf; Arbeitspreis-Stufen (Preisänderungen aus
+  Rechnungen); Verbrauch und Kosten je Kalenderjahr (Rechnungen nach Verbrauch aufgeteilt, Lücken mit dem Preis des
+  jeweiligen Tages geschätzt); Prognose für zwölf Monate; **Abschlag-Check**; erwartete **Schlussrechnung** des
+  alten Lieferanten mit Frist (§ 40c EnWG) und geschätztem Guthaben; Stromsteuer-Senkung 2027; § 14a EnWG Modul 1;
+  Wechselfenster; Vergleich mit der Grundversorgung; **fest oder dynamisch?** – der eigene Stundenverbrauch mit
+  Börsenpreisen nachgerechnet; Angebotsrechner.
+- **Zählerstände:** aus Rechnungen, Ablesebelegen und Portalansichten; der heutige Stand wird mit der
+  Home-Assistant-Statistik fortgeschrieben (nur Differenzen – es spielt keine Rolle, welchen Zähler HA misst).
+- **Heizung & PV:** Herkunft des Stroms (Netz/PV), Autarkie, Eigenverbrauch, Wärmepumpe mit Arbeitszahl,
+  Heizkosten Gas gegen Wärmepumpe je Heizperiode, Wallbox, Einspeisung mit Vergütung und EEG-Ende, KfW-Fristen.
+- **Wasser:** Abrechnungen, Verbrauch je Person und Tag, Kosten nach Trinkwasser/Schmutzwasser/Grundgebühr/
+  Niederschlagswasser, Abschlag-Check, fehlende Jahre, Rechner für einen Gartenwasserzähler.
+- **Grundsteuer & Abgaben:** Objekte aus Bescheiden, Finanzguru-Vorschau-Mails und eigenen Angaben, Raten und
+  Fälligkeiten, Erklärung und Rechner für das baden-württembergische Modell, Abfall, Rundfunkbeitrag und die
+  laufenden **Hauskosten** im Monat.
+- **Erbe & Vorsorge:** Checkliste (Testament, Vorsorgevollmacht, Patientenverfügung, Sorgerechtsverfügung,
+  Betreuungsverfügung, digitaler Nachlass …), erkannt nur an Titeln und Überschriften; gesetzliche Erbfolge,
+  Begriffe, Schritte und Fristen im Erbfall, **Erbschaftsteuer-Rechner** mit Freibeträgen, Versorgungsfreibetrag,
+  Familienheim, 90-%-Ansatz und Härteausgleich.
+- **Ordnung:** Paperless durchgezählt (je Jahr, Monat, Typ, Korrespondent) mit Befunden: Zugangsdaten als Dokument,
+  Posteingang, unplausible Daten, Titel wie Dateinamen, mögliche Doppel, fehlende Typen/Korrespondenten/Tags,
+  fast gleiche Tags.
+- **Hinweise und Fristen:** jeder Hinweis mit Quelle und lässt sich als erledigt, ignoriert oder mit Notiz
+  beantworten; alle Fristen auch im Kalender `calendar.pebs_strom_wasser_fristen`.
+
+## Installation
+
+1. Im Home-Assistant-Marketplace (HACS) dieses Repository als benutzerdefiniertes Repository (Integration) hinzufügen
+   und herunterladen, Home Assistant neu starten.
+2. Einstellungen → Geräte & Dienste → Integration hinzufügen → **peBs Strom & Wasser**.
+3. Schritte: Haushalt (Personen, Kinder, Wohnfläche, Grundstück, Bodenrichtwert, Hebesatz, versiegelte Fläche,
+   Pool/Garten) → Quellen (Paperless-ngx, Synology Drive/WebDAV mit Ordnern, IMAP-Postfach) → Energie (Zähler aus
+   dem Energie-Dashboard oder eigene, Preis-Helfer, Börsenpreise).
+4. Karte auf einem Dashboard: `type: custom:pebs-strom-wasser-karte` (wird automatisch geladen, keine Ressource
+   nötig; optional `tab: strom`).
+
+Voraussetzungen je nach Quelle: Integration **Paperless-ngx**, **WebDAV** (z. B. Synology Drive), **IMAP**,
+Energie-Dashboard mit Langzeitstatistik. Börsenpreise kommen von Energy-Charts (Fraunhofer ISE, CC BY 4.0).
+
+## Entitäten
+
+| Entität | Inhalt |
+|---|---|
+| `sensor.pebs_strom_wasser_strompreis` | aktueller Arbeitspreis (EUR/kWh) |
+| `sensor.pebs_strom_wasser_stromkosten_jahr` | Prognose Stromkosten für ein Jahr |
+| `sensor.pebs_strom_wasser_stromverbrauch_jahr` | Verbrauch der letzten 365 Tage |
+| `sensor.pebs_strom_wasser_stromabschlag` | aktueller Abschlag (Attribute: Bewertung, Soll) |
+| `sensor.pebs_strom_wasser_wasserkosten_jahr` / `_wasserverbrauch_jahr` | Wasser und Abwasser |
+| `sensor.pebs_strom_wasser_grundsteuer_jahr` | Grundsteuer im Jahr |
+| `sensor.pebs_strom_wasser_hauskosten_monat` | laufende Hauskosten pro Monat |
+| `sensor.pebs_strom_wasser_sparpotenzial` | Summe der bezifferten Hinweise |
+| `sensor.pebs_strom_wasser_offene_hinweise` / `_naechste_frist` / `_vorsorge` / `_status` | Überblick |
+| `button.pebs_strom_wasser_aktualisieren` | Dokumente, Mails und Preise jetzt neu holen |
+| `calendar.pebs_strom_wasser_fristen` | alle Fristen als Kalender |
+
+## Dienste
+
+`aktualisieren`, `daten` (komplettes Ergebnis als Antwort), `tarif_eintragen`, `zaehlerstand_eintragen`,
+`abrechnung_eintragen` (Strom, Wasser, Gas, Einspeisung), `grundsteuer_eintragen` (auch: Finanzguru-Abbuchung einem
+Objekt zuordnen), `hinweis_beantworten`, `checkliste_setzen`, `probelauf` (Text testweise auslesen).
+
+## Datenschutz
+
+Alles bleibt in Home Assistant (`.storage/pebs_strom_wasser.*`). Gespeichert werden die ausgelesenen Fakten, nicht
+die Dokumenttexte. Paperless, WebDAV und IMAP werden nur gelesen (Mails mit `BODY.PEEK`); die Integration speichert
+keine Zugangsdaten, sondern nutzt die vorhandenen Integrationen. Vorsorgedokumente werden nur an Titel und
+Überschrift erkannt, ihr Inhalt wird nicht ausgewertet. Das Repository enthält nur erfundene Beispieldaten.
+
+## Lizenz
+
+MIT

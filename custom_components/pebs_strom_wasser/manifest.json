@@ -1,0 +1,15 @@
+{
+  "domain": "pebs_strom_wasser",
+  "name": "peBs Strom & Wasser",
+  "after_dependencies": ["energy", "imap", "paperless_ngx", "person", "webdav"],
+  "codeowners": ["@bryce2071"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "recorder"],
+  "documentation": "https://github.com/bryce2071/peBs-strom-wasser-kostentracking",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/bryce2071/peBs-strom-wasser-kostentracking/issues",
+  "requirements": ["pypdf>=4.0.0"],
+  "single_config_entry": true,
+  "version": "1.0.0"
+}

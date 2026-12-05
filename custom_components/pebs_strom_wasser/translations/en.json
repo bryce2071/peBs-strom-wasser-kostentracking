@@ -1,0 +1,434 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Household & plot",
+        "description": "Details for calculators and hints. Everything can be changed later in the options.",
+        "data": {
+          "personen": "Persons in the household",
+          "kinder_minderjaehrig": "Children under 18",
+          "wohnflaeche": "Living area",
+          "grundstueck_m2": "Plot area",
+          "bodenrichtwert": "Standard land value",
+          "hebesatz": "Property tax multiplier B",
+          "versiegelte_flaeche": "Sealed area",
+          "pool_m3": "Pool water per year",
+          "garten_m3": "Garden water per year"
+        },
+        "data_description": {
+          "personen": "Used for litres per person and day.",
+          "kinder_minderjaehrig": "Used for inheritance, guardianship and hints.",
+          "wohnflaeche": "Used for costs per m².",
+          "grundstueck_m2": "Used by the property tax calculator.",
+          "bodenrichtwert": "From BORIS-BW, as of 1 Jan 2022.",
+          "hebesatz": "Leave empty for the stored municipal value.",
+          "versiegelte_flaeche": "For the rainwater fee; empty = from the bill.",
+          "pool_m3": "Filling and topping up, for the garden meter saving.",
+          "garten_m3": "Watering, irrigation."
+        }
+      },
+      "quellen": {
+        "title": "Sources",
+        "description": "Where bills, contracts and notices come from. Read only.",
+        "data": {
+          "paperless_eintrag": "Paperless-ngx",
+          "paperless_suche": "Paperless search",
+          "webdav_eintrag": "Synology Drive (WebDAV)",
+          "drive_ordner": "Drive folders",
+          "imap_eintrag": "Mail account (IMAP)",
+          "intervall_stunden": "Fetch every",
+          "paperless_ordnung": "Analyse Paperless order"
+        },
+        "data_description": {
+          "paperless_eintrag": "Access of the Paperless integration.",
+          "paperless_suche": "Full-text search for bills, notices and estate documents.",
+          "webdav_eintrag": "Access of the WebDAV integration.",
+          "drive_ordner": "Folders separated by comma or line break; empty = search automatically.",
+          "imap_eintrag": "Supplier mails, bill attachments and Finanzguru preview.",
+          "intervall_stunden": "Hours between two fetches.",
+          "paperless_ordnung": "Count metadata of all documents once a day (no contents)."
+        }
+      },
+      "energie": {
+        "title": "Energy",
+        "description": "Meters are taken from the energy dashboard – enter only different values here.",
+        "data": {
+          "netz_bezug": "Grid import (meter)",
+          "netz_einspeisung": "Grid export (meter)",
+          "pv_erzeugung": "PV production",
+          "wp_strom": "Heat pump electricity",
+          "wp_waerme": "Heat pump heat produced",
+          "wallbox": "Wallbox",
+          "preis_helfer": "Price helper",
+          "preis_sync": "Keep price helper in sync",
+          "spotpreise": "Load spot prices",
+          "dyn_aufschlag_ct": "Dynamic tariff surcharge",
+          "dyn_grundpreis": "Dynamic tariff base fee"
+        },
+        "data_description": {
+          "netz_bezug": "Empty = from the energy dashboard.",
+          "netz_einspeisung": "Empty = from the energy dashboard.",
+          "pv_erzeugung": "Empty = from the energy dashboard.",
+          "wp_strom": "Empty = devices named heat pump/heating.",
+          "wp_waerme": "For seasonal performance and gas comparison; empty = automatic.",
+          "wallbox": "Empty = device named wallbox.",
+          "preis_helfer": "Helper holding the price in the energy dashboard; empty = automatic.",
+          "preis_sync": "Sets the helper to the energy price of the current contract.",
+          "spotpreise": "For the dynamic tariff simulation (Energy-Charts).",
+          "dyn_aufschlag_ct": "Grid fees, levies, taxes and margin per kWh incl. VAT.",
+          "dyn_grundpreis": "Per month incl. VAT."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Settings",
+        "menu_options": {
+          "haushalt": "Household & plot",
+          "quellen": "Sources",
+          "energie": "Energy"
+        }
+      },
+      "haushalt": {
+        "title": "Household & plot",
+        "data": {
+          "personen": "Persons in the household",
+          "kinder_minderjaehrig": "Children under 18",
+          "wohnflaeche": "Living area",
+          "grundstueck_m2": "Plot area",
+          "bodenrichtwert": "Standard land value",
+          "hebesatz": "Property tax multiplier B",
+          "versiegelte_flaeche": "Sealed area",
+          "pool_m3": "Pool water per year",
+          "garten_m3": "Garden water per year"
+        },
+        "data_description": {
+          "personen": "Used for litres per person and day.",
+          "kinder_minderjaehrig": "Used for inheritance, guardianship and hints.",
+          "wohnflaeche": "Used for costs per m².",
+          "grundstueck_m2": "Used by the property tax calculator.",
+          "bodenrichtwert": "From BORIS-BW, as of 1 Jan 2022.",
+          "hebesatz": "Leave empty for the stored municipal value.",
+          "versiegelte_flaeche": "For the rainwater fee; empty = from the bill.",
+          "pool_m3": "Filling and topping up, for the garden meter saving.",
+          "garten_m3": "Watering, irrigation."
+        }
+      },
+      "quellen": {
+        "title": "Sources",
+        "data": {
+          "paperless_eintrag": "Paperless-ngx",
+          "paperless_suche": "Paperless search",
+          "webdav_eintrag": "Synology Drive (WebDAV)",
+          "drive_ordner": "Drive folders",
+          "imap_eintrag": "Mail account (IMAP)",
+          "intervall_stunden": "Fetch every",
+          "paperless_ordnung": "Analyse Paperless order"
+        },
+        "data_description": {
+          "paperless_eintrag": "Access of the Paperless integration.",
+          "paperless_suche": "Full-text search for bills, notices and estate documents.",
+          "webdav_eintrag": "Access of the WebDAV integration.",
+          "drive_ordner": "Folders separated by comma or line break; empty = search automatically.",
+          "imap_eintrag": "Supplier mails, bill attachments and Finanzguru preview.",
+          "intervall_stunden": "Hours between two fetches.",
+          "paperless_ordnung": "Count metadata of all documents once a day (no contents)."
+        }
+      },
+      "energie": {
+        "title": "Energy",
+        "data": {
+          "netz_bezug": "Grid import (meter)",
+          "netz_einspeisung": "Grid export (meter)",
+          "pv_erzeugung": "PV production",
+          "wp_strom": "Heat pump electricity",
+          "wp_waerme": "Heat pump heat produced",
+          "wallbox": "Wallbox",
+          "preis_helfer": "Price helper",
+          "preis_sync": "Keep price helper in sync",
+          "spotpreise": "Load spot prices",
+          "dyn_aufschlag_ct": "Dynamic tariff surcharge",
+          "dyn_grundpreis": "Dynamic tariff base fee"
+        },
+        "data_description": {
+          "netz_bezug": "Empty = from the energy dashboard.",
+          "netz_einspeisung": "Empty = from the energy dashboard.",
+          "pv_erzeugung": "Empty = from the energy dashboard.",
+          "wp_strom": "Empty = devices named heat pump/heating.",
+          "wp_waerme": "For seasonal performance and gas comparison; empty = automatic.",
+          "wallbox": "Empty = device named wallbox.",
+          "preis_helfer": "Helper holding the price in the energy dashboard; empty = automatic.",
+          "preis_sync": "Sets the helper to the energy price of the current contract.",
+          "spotpreise": "For the dynamic tariff simulation (Energy-Charts).",
+          "dyn_aufschlag_ct": "Grid fees, levies, taxes and margin per kWh incl. VAT.",
+          "dyn_grundpreis": "Per month incl. VAT."
+        }
+      }
+    }
+  },
+  "services": {
+    "aktualisieren": {
+      "name": "Refresh",
+      "description": "Fetch documents, mails, statistics and spot prices again and evaluate."
+    },
+    "daten": {
+      "name": "Get data",
+      "description": "Complete result for the card."
+    },
+    "tarif_eintragen": {
+      "name": "Enter tariff",
+      "description": "Add or correct a contract by hand.",
+      "fields": {
+        "id": {
+          "name": "Entry",
+          "description": "Change an existing entry."
+        },
+        "loeschen": {
+          "name": "Delete",
+          "description": "Delete the entry with this id."
+        },
+        "sparte": {
+          "name": "Utility",
+          "description": "Electricity, water, gas or feed-in."
+        },
+        "lieferant": {
+          "name": "Supplier",
+          "description": "Name of the supplier."
+        },
+        "tarif": {
+          "name": "Tariff",
+          "description": "Tariff name."
+        },
+        "beginn": {
+          "name": "Start",
+          "description": "Start of supply."
+        },
+        "ende": {
+          "name": "End",
+          "description": "End of supply, if known."
+        },
+        "ap_ct_brutto": {
+          "name": "Energy price",
+          "description": "ct per kWh incl. VAT."
+        },
+        "gp_monat_brutto": {
+          "name": "Base fee",
+          "description": "Euro per month incl. VAT."
+        },
+        "bonus_eur": {
+          "name": "Bonus",
+          "description": "New customer or instant bonus."
+        },
+        "bonus_datum": {
+          "name": "Bonus due on",
+          "description": "Payout date."
+        },
+        "preisgarantie_bis": {
+          "name": "Price guarantee until",
+          "description": "Last day of the guarantee."
+        },
+        "laufzeit_monate": {
+          "name": "Minimum term",
+          "description": "In months."
+        },
+        "kuendigungsfrist_monate": {
+          "name": "Notice period",
+          "description": "In months."
+        },
+        "abschlag_eur": {
+          "name": "Instalment",
+          "description": "Monthly instalment."
+        },
+        "notiz": {
+          "name": "Note",
+          "description": "Free text."
+        }
+      }
+    },
+    "zaehlerstand_eintragen": {
+      "name": "Enter meter reading",
+      "description": "Reading of an electricity, water or gas meter.",
+      "fields": {
+        "id": {
+          "name": "Entry",
+          "description": "Change an existing entry."
+        },
+        "loeschen": {
+          "name": "Delete",
+          "description": "Delete the entry with this id."
+        },
+        "sparte": {
+          "name": "Utility",
+          "description": "Electricity, water, gas or feed-in."
+        },
+        "datum": {
+          "name": "Date",
+          "description": "Day of the reading."
+        },
+        "stand": {
+          "name": "Reading",
+          "description": "kWh or m³."
+        },
+        "zaehler": {
+          "name": "Meter number",
+          "description": "Optional."
+        }
+      }
+    },
+    "abrechnung_eintragen": {
+      "name": "Enter bill",
+      "description": "Add a missing annual bill by hand.",
+      "fields": {
+        "id": {
+          "name": "Entry",
+          "description": "Change an existing entry."
+        },
+        "loeschen": {
+          "name": "Delete",
+          "description": "Delete the entry with this id."
+        },
+        "sparte": {
+          "name": "Utility",
+          "description": "Electricity, water, gas or feed-in."
+        },
+        "von": {
+          "name": "From",
+          "description": "Start of the billing period."
+        },
+        "bis": {
+          "name": "To",
+          "description": "End of the billing period."
+        },
+        "menge": {
+          "name": "Quantity",
+          "description": "kWh or m³."
+        },
+        "kosten": {
+          "name": "Costs",
+          "description": "Total amount incl. VAT."
+        },
+        "abschlag_neu": {
+          "name": "New instalment",
+          "description": "According to the bill."
+        },
+        "lieferant": {
+          "name": "Supplier",
+          "description": "Name of the supplier."
+        },
+        "notiz": {
+          "name": "Note",
+          "description": "Free text."
+        }
+      }
+    },
+    "grundsteuer_eintragen": {
+      "name": "Enter property tax",
+      "description": "Record property tax per property or map it to a debit.",
+      "fields": {
+        "id": {
+          "name": "Entry",
+          "description": "Change an existing entry."
+        },
+        "loeschen": {
+          "name": "Delete",
+          "description": "Delete the entry with this id."
+        },
+        "objekt": {
+          "name": "Property",
+          "description": "Name, e.g. street and number."
+        },
+        "abbuchung": {
+          "name": "Debit",
+          "description": "Name of the debit in the Finanzguru preview that belongs to this property."
+        },
+        "jahresbetrag": {
+          "name": "Annual amount",
+          "description": "According to the notice."
+        },
+        "flaeche": {
+          "name": "Area",
+          "description": "Plot area."
+        },
+        "bodenrichtwert": {
+          "name": "Standard land value",
+          "description": "Euro per m²."
+        },
+        "hebesatz": {
+          "name": "Multiplier",
+          "description": "In percent."
+        },
+        "messbetrag": {
+          "name": "Base amount",
+          "description": "According to the assessment notice."
+        },
+        "grundsteuerwert": {
+          "name": "Property tax value",
+          "description": "According to the valuation notice."
+        },
+        "anteil": {
+          "name": "Own share",
+          "description": "For co-ownership, e.g. 0.25."
+        },
+        "notiz": {
+          "name": "Note",
+          "description": "Free text."
+        }
+      }
+    },
+    "hinweis_beantworten": {
+      "name": "Answer hint",
+      "description": "Mark a hint as done, ignore it or store a note.",
+      "fields": {
+        "hinweis_id": {
+          "name": "Hint",
+          "description": "Id of the hint."
+        },
+        "antwort": {
+          "name": "Answer",
+          "description": "done, ignore, note or reset."
+        },
+        "notiz": {
+          "name": "Note",
+          "description": "Free text."
+        }
+      }
+    },
+    "checkliste_setzen": {
+      "name": "Estate checklist",
+      "description": "Set an item of the estate checklist.",
+      "fields": {
+        "punkt": {
+          "name": "Item",
+          "description": "Id, e.g. testament."
+        },
+        "status": {
+          "name": "Status",
+          "description": "done, open, not relevant or reset."
+        },
+        "notiz": {
+          "name": "Note",
+          "description": "Where is the document?"
+        }
+      }
+    },
+    "probelauf": {
+      "name": "Dry run",
+      "description": "Evaluate a document text without storing anything.",
+      "fields": {
+        "text": {
+          "name": "Text",
+          "description": "Document text."
+        },
+        "titel": {
+          "name": "Title",
+          "description": "Optional."
+        }
+      }
+    }
+  }
+}

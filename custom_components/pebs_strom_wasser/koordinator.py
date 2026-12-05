@@ -1,0 +1,599 @@
+"""Ablauf in Home Assistant: Dokumente, Mails, Paperless-Inventar, Statistiken und Börsenpreise holen, auswerten,
+speichern und den Entitäten melden."""
+
+from __future__ import annotations
+
+import asyncio
+import copy
+import datetime as dt
+import logging
+import re
+import uuid
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from . import auslesen, gesamt, markt, quellen
+from .const import (
+    CONF_BEZUG,
+    CONF_BODENRICHTWERT,
+    CONF_DRIVE_ORDNER,
+    CONF_DYN_AUFSCHLAG,
+    CONF_DYN_GRUNDPREIS,
+    CONF_EINSPEISUNG,
+    CONF_GARTEN,
+    CONF_GRUNDSTUECK,
+    CONF_HEBESATZ,
+    CONF_IMAP,
+    CONF_INTERVALL,
+    CONF_KINDER,
+    CONF_ORDNUNG,
+    CONF_PAPERLESS,
+    CONF_PAPERLESS_SUCHE,
+    CONF_PERSONEN,
+    CONF_POOL,
+    CONF_PREIS_HELFER,
+    CONF_PREIS_SYNC,
+    CONF_PV,
+    CONF_SPOT,
+    CONF_VERSIEGELT,
+    CONF_WALLBOX,
+    CONF_WEBDAV,
+    CONF_WOHNFLAECHE,
+    CONF_WP_STROM,
+    CONF_WP_WAERME,
+    DOMAIN,
+    LESER_VERSION,
+    NAME,
+    REPO,
+    SIGNAL_NEU,
+    SPEICHER_VERSION,
+    SPOT_TAGE,
+    STANDARD,
+    START_VERZOEGERUNG_S,
+    VERSION,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+LEER: dict[str, Any] = {
+    "belege": {},  # Quelle:ID → {geaendert, leser, meta, relevant, beleg}
+    "mail_uids": [],
+    "eingaben": {"tarife": [], "zaehler": [], "abrechnungen": [], "grundsteuer": [], "checkliste": {}},
+    "antworten": {},
+    "spot": {},  # Stunde (UTC, Sekunden, als Text) → €/MWh
+    "spot_abruf": None,
+    "inventar": None,
+    "inventar_zeit": None,
+    "hinweis_historie": {},
+    "verlauf": {},
+    "drive_gefunden": {},
+    "preis_sync": None,
+}
+HISTORIE_MAX = 300
+WP_WAERME = re.compile(r"(produced|erzeugt)", re.I)
+UNPASSEND = re.compile(r"today|heute|24_h|12_monate|letzte|vorherige|_total$|stunde|tag$|monat|jahr", re.I)
+
+
+class Uebersicht:
+    """Hält Daten und Ergebnis der Integration und führt die Läufe aus."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.opt: dict[str, Any] = {**STANDARD, **(entry.data or {}), **(entry.options or {})}
+        self.speicher: Store[dict[str, Any]] = Store(hass, SPEICHER_VERSION, f"{DOMAIN}.{entry.entry_id}")
+        self.daten: dict[str, Any] = _leer()
+        self.ergebnis: dict[str, Any] = {}
+        self.ha: dict[str, Any] = {}
+        self.status: dict[str, Any] = {"zustand": "startet", "letzter_lauf": None, "letzter_abruf": None,
+                                       "meldungen": [], "quellen": {}}
+        self._sperre = asyncio.Lock()
+        self._abmelden: list[Any] = []
+
+    # ------------------------------------------------------------------ Grundlagen
+
+    def geraet_info(self) -> DeviceInfo:
+        return DeviceInfo(identifiers={(DOMAIN, self.entry.entry_id)}, name=NAME, manufacturer="peBs",
+                          model="Strom, Wasser, Abgaben, Vorsorge", sw_version=VERSION,
+                          entry_type=DeviceEntryType.SERVICE, configuration_url=REPO)
+
+    def _heute(self) -> str:
+        return dt_util.now().date().isoformat()
+
+    async def async_laden(self) -> None:
+        gespeichert = await self.speicher.async_load() or {}
+        daten = _leer()
+        for k, v in gespeichert.items():
+            if k in daten and (daten[k] is None or isinstance(v, type(daten[k]))):
+                daten[k] = v
+        for k, v in _leer()["eingaben"].items():
+            daten["eingaben"].setdefault(k, v)
+        self.daten = daten
+
+    async def async_speichern(self) -> None:
+        await self.speicher.async_save(self.daten)
+
+    async def async_start(self) -> None:
+        await self.async_aktualisieren("Start", holen=False)
+        self._abmelden.append(async_call_later(self.hass, START_VERZOEGERUNG_S, self._zeitplan))
+        stunden = max(1, int(self.opt.get(CONF_INTERVALL) or 12))
+        self._abmelden.append(async_track_time_interval(self.hass, self._zeitplan, dt.timedelta(hours=stunden)))
+
+    async def async_stop(self) -> None:
+        for ab in self._abmelden:
+            ab()
+        self._abmelden.clear()
+        await self.async_speichern()
+
+    async def _zeitplan(self, _jetzt: Any = None) -> None:
+        await self.async_aktualisieren("Zeitplan", holen=True)
+
+    # ------------------------------------------------------------------ Lauf
+
+    async def async_aktualisieren(self, grund: str, holen: bool = True, speichern: bool = True) -> dict[str, Any]:
+        async with self._sperre:
+            meldungen: list[str] = []
+            if holen:
+                self.status["zustand"] = "holt"
+                async_dispatcher_send(self.hass, SIGNAL_NEU)
+                await self._holen(meldungen)
+                self.status["letzter_abruf"] = dt_util.now().isoformat(timespec="seconds")
+            else:
+                meldungen = list(self.status.get("meldungen") or [])
+            try:
+                self.ha = await self._ha_daten(mit_stunden=holen or not self.ha)
+            except Exception as err:  # noqa: BLE001 – Statistik ist ein Zusatz
+                _LOGGER.warning("Statistiken nicht lesbar: %s", err)
+                meldungen.append(f"Statistiken: {err}")
+            kontext = self._kontext()
+            schnappschuss = copy.deepcopy({k: self.daten[k] for k in ("belege", "eingaben", "antworten", "inventar")})
+            spot = {int(k): v for k, v in (self.daten.get("spot") or {}).items()}
+            try:
+                ergebnis = await self.hass.async_add_executor_job(self._berechnen, kontext, schnappschuss, self.ha,
+                                                                  spot)
+            except Exception as err:  # noqa: BLE001 – ein Fehler in einer Regel soll die Integration nicht stoppen
+                _LOGGER.exception("Auswertung fehlgeschlagen")
+                meldungen.append(f"Auswertung fehlgeschlagen: {err}")
+                self.status.update({"zustand": "fehler", "meldungen": meldungen})
+                async_dispatcher_send(self.hass, SIGNAL_NEU)
+                return {"status": "fehler", "meldungen": meldungen}
+            self._historie(ergebnis)
+            self.ergebnis = ergebnis
+            await self._preis_sync(ergebnis, meldungen)
+            self.status.update({"zustand": "ok", "letzter_lauf": dt_util.now().isoformat(timespec="seconds"),
+                                "grund": grund, "meldungen": meldungen})
+            ergebnis["status"] = dict(self.status)
+            if speichern:
+                await self.async_speichern()
+            async_dispatcher_send(self.hass, SIGNAL_NEU)
+            return {"status": self.status["zustand"], "meldungen": meldungen,
+                    "hinweise_offen": ergebnis["kennzahlen"]["hinweise_offen"],
+                    "strompreis_ct": ergebnis["kennzahlen"]["strompreis_ct"]}
+
+    def _zustand_zahl(self, entity_id: str | None) -> float | None:
+        if not entity_id:
+            return None
+        z = self.hass.states.get(entity_id)
+        if not z:
+            return None
+        try:
+            wert = float(z.state)
+        except (TypeError, ValueError):
+            return None
+        if str(z.attributes.get("unit_of_measurement") or "") == "Wh":
+            wert /= 1000
+        return wert
+
+    def _kontext(self) -> dict[str, Any]:
+        """Alles aus Home Assistant und den Einstellungen, was die Berechnung braucht (im Event-Loop gelesen)."""
+        krypto = any((self._zustand_zahl(e) or 0) > 0 for e in self.hass.states.async_entity_ids("sensor")
+                     if e.startswith("sensor.coinbase_") and e.endswith("_wallet"))
+        haus = None
+        vers = self.hass.states.get("sensor.pebs_versicherungen_jahresbeitraege")
+        if vers:
+            for k, v in (vers.attributes.get("je_kategorie") or {}).items():
+                if "haus" in str(k).lower():
+                    haus = v
+        personen = int(self.opt.get(CONF_PERSONEN) or 0) or len(self.hass.states.async_entity_ids("person"))
+        return {"heute": self._heute(), "krypto": krypto, "versicherungen_haus": haus,
+                "preis_helfer": self._zustand_zahl(self.ha.get("preis_helfer")),
+                "tz": dt_util.get_default_time_zone(),
+                "opt": {"personen": personen, "kinder": int(self.opt.get(CONF_KINDER) or 0),
+                        "wohnflaeche": float(self.opt.get(CONF_WOHNFLAECHE) or 0),
+                        "grundstueck": float(self.opt.get(CONF_GRUNDSTUECK) or 0),
+                        "bodenrichtwert": float(self.opt.get(CONF_BODENRICHTWERT) or 0),
+                        "hebesatz": float(self.opt.get(CONF_HEBESATZ) or 0),
+                        "versiegelt": float(self.opt.get(CONF_VERSIEGELT) or 0),
+                        "pool": float(self.opt.get(CONF_POOL) or 0), "garten": float(self.opt.get(CONF_GARTEN) or 0),
+                        "dyn_aufschlag": float(self.opt.get(CONF_DYN_AUFSCHLAG) or 19.0),
+                        "dyn_grundpreis": float(self.opt.get(CONF_DYN_GRUNDPREIS) or 12.0)}}
+
+    # ------------------------------------------------------------------ Home Assistant: Energie-Statistiken
+
+    async def _energiequellen(self) -> dict[str, Any]:
+        """Zähler aus dem Energie-Dashboard; Einstellungen der Integration gehen vor."""
+        daten: dict[str, Any] = {}
+        try:
+            from homeassistant.components.energy.data import async_get_manager  # noqa: PLC0415
+
+            manager = await async_get_manager(self.hass)
+            daten = dict(manager.data or {})
+        except Exception as err:  # noqa: BLE001 – ohne Energie-Dashboard geht es mit den Einstellungen weiter
+            _LOGGER.debug("Energie-Dashboard nicht lesbar: %s", err)
+        q = daten.get("energy_sources") or []
+        netz = next((x for x in q if x.get("type") == "grid"), {}) or {}
+        bezug = [netz["stat_energy_from"]] if netz.get("stat_energy_from") else \
+            [f.get("stat_energy_from") for f in netz.get("flow_from") or [] if f.get("stat_energy_from")]
+        ein = [netz["stat_energy_to"]] if netz.get("stat_energy_to") else \
+            [f.get("stat_energy_to") for f in netz.get("flow_to") or [] if f.get("stat_energy_to")]
+        preis = netz.get("entity_energy_price") or next((f.get("entity_energy_price") for f in netz.get("flow_from") or []
+                                                        if f.get("entity_energy_price")), None)
+        pv = [x["stat_energy_from"] for x in q if x.get("type") == "solar" and x.get("stat_energy_from")]
+        akku = [x for x in q if x.get("type") == "battery"]
+        geraete = daten.get("device_consumption") or []
+        wp = [g["stat_consumption"] for g in geraete
+              if re.search(r"w[äa]rmepumpe|heizung|warmwasser", str(g.get("name") or ""), re.I)]
+        wallbox = [g["stat_consumption"] for g in geraete
+                   if re.search(r"wallbox|e-auto|wattpilot|laden", str(g.get("name") or ""), re.I)]
+        waerme = list(self.opt.get(CONF_WP_WAERME) or [])
+        if not waerme:
+            kandidaten = [e for e in self.hass.states.async_entity_ids("sensor")
+                          if WP_WAERME.search(e) and re.search(r"heat|heiz|water|wasser", e) and not UNPASSEND.search(e)]
+            heizen = [e for e in kandidaten if not re.search(r"water|wasser", e)]
+            wasser_ = [e for e in kandidaten if re.search(r"water|wasser", e)]
+            waerme = heizen[:1] + wasser_[:1]
+
+        def wahl(conf: str, auto: list[str]) -> list[str]:
+            w = self.opt.get(conf)
+            if isinstance(w, list):
+                return [x for x in w if x] or auto
+            return [w] if w else auto
+
+        return {"bezug": wahl(CONF_BEZUG, bezug), "einspeisung": wahl(CONF_EINSPEISUNG, ein), "pv": wahl(CONF_PV, pv),
+                "wp_strom": wahl(CONF_WP_STROM, wp), "wp_waerme": waerme, "wallbox": wahl(CONF_WALLBOX, wallbox),
+                "laden": [a["stat_energy_to"] for a in akku if a.get("stat_energy_to")],
+                "entladen": [a["stat_energy_from"] for a in akku if a.get("stat_energy_from")],
+                "preis_helfer": self.opt.get(CONF_PREIS_HELFER) or preis}
+
+    async def _ha_daten(self, mit_stunden: bool) -> dict[str, Any]:
+        from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+        from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
+
+        q = await self._energiequellen()
+        alle = {e for k, v in q.items() if k != "preis_helfer" for e in v}
+        jetzt = dt_util.now()
+        start = (jetzt.replace(day=1, hour=0, minute=0, second=0, microsecond=0) - dt.timedelta(days=36 * 31)) \
+            .replace(day=1)
+        monate: dict[str, dict[str, float]] = {}
+        if alle:
+            stat = await get_instance(self.hass).async_add_executor_job(
+                statistics_during_period, self.hass, start, None, alle, "month", {"energy": "kWh"}, {"change"})
+            for gruppe, ids in q.items():
+                if gruppe == "preis_helfer":
+                    continue
+                for eid in ids:
+                    for zeile in stat.get(eid) or []:
+                        if zeile.get("change") is None:
+                            continue
+                        beginn = zeile["start"]
+                        zeit = dt_util.as_local(dt_util.utc_from_timestamp(beginn if isinstance(beginn, (int, float))
+                                                                          else beginn.timestamp()))
+                        m = monate.setdefault(zeit.strftime("%Y-%m"), {})
+                        m[gruppe] = round(m.get(gruppe, 0.0) + max(0.0, float(zeile["change"])), 3)
+        stunden = self.ha.get("stunden_bezug") or {}
+        if mit_stunden and q["bezug"]:
+            stat = await get_instance(self.hass).async_add_executor_job(
+                statistics_during_period, self.hass, jetzt - dt.timedelta(days=370), None, set(q["bezug"]), "hour",
+                {"energy": "kWh"}, {"change"})
+            stunden = {}
+            for eid in q["bezug"]:
+                for zeile in stat.get(eid) or []:
+                    if zeile.get("change") is None:
+                        continue
+                    beginn = zeile["start"]
+                    h = int(beginn if isinstance(beginn, (int, float)) else beginn.timestamp())
+                    stunden[h] = stunden.get(h, 0.0) + max(0.0, float(zeile["change"]))
+        zaehler = None
+        if q["bezug"]:
+            stand = self._zustand_zahl(q["bezug"][0])
+            if stand is not None:
+                zaehler = {"stand": round(stand, 1), "datum": self._heute(), "entity": q["bezug"][0]}
+        return {"monate": monate, "stunden_bezug": stunden, "zaehler_strom": zaehler, "quellen": q,
+                "preis_helfer": q.get("preis_helfer")}
+
+    async def _preis_sync(self, ergebnis: dict[str, Any], meldungen: list[str]) -> None:
+        """Preis-Helfer des Energie-Dashboards auf den aktuellen Arbeitspreis setzen (nur wenn eingeschaltet)."""
+        helfer = self.ha.get("preis_helfer")
+        ap = (ergebnis.get("kennzahlen") or {}).get("strompreis_ct")
+        if not self.opt.get(CONF_PREIS_SYNC) or not helfer or not ap or not str(helfer).startswith("input_number."):
+            return
+        aktuell = self._zustand_zahl(helfer)
+        ziel = round(ap / 100, 4)
+        if aktuell is not None and abs(aktuell - ziel) < 0.0005:
+            return
+        try:
+            await self.hass.services.async_call("input_number", "set_value", {"entity_id": helfer, "value": ziel},
+                                                blocking=True)
+            self.daten["preis_sync"] = {"zeit": dt_util.now().isoformat(timespec="seconds"), "wert": ziel}
+        except Exception as err:  # noqa: BLE001
+            meldungen.append(f"Preis-Helfer nicht gesetzt: {err}")
+
+    # ------------------------------------------------------------------ Holen
+
+    async def _holen(self, meldungen: list[str]) -> None:
+        await self._paperless(meldungen)
+        await self._drive(meldungen)
+        await self._mails(meldungen)
+        await self._inventar(meldungen)
+        await self._spot(meldungen)
+
+    async def _beleg(self, meta: dict[str, Any], text: str) -> dict[str, Any]:
+        dok = {"id": meta["id"], "titel": meta.get("titel"), "datum": meta.get("datum"), "text": text}
+        beleg = await self.hass.async_add_executor_job(auslesen.beleg_lesen, dok)
+        relevant = auslesen.relevant(beleg)
+        return {"geaendert": meta.get("geaendert"), "leser": LESER_VERSION, "meta": meta, "relevant": relevant,
+                "beleg": beleg if relevant else None}
+
+    async def _paperless(self, meldungen: list[str]) -> None:
+        zugang = quellen.paperless_zugang(self.hass, self.opt.get(CONF_PAPERLESS))
+        if not zugang:
+            self.status["quellen"]["paperless"] = {"zustand": "nicht eingerichtet"}
+            return
+        try:
+            liste = await quellen.paperless_liste(self.hass, zugang, self.opt.get(CONF_PAPERLESS_SUCHE) or "")
+        except (quellen.QuellenFehler, TimeoutError, OSError) as err:
+            meldungen.append(f"Paperless: {err}")
+            self.status["quellen"]["paperless"] = {"zustand": "fehler", "text": str(err)}
+            return
+        belege = self.daten["belege"]
+        neu = 0
+        gesehen = set()
+        for meta in liste:
+            schluessel = f"paperless:{meta['id']}"
+            gesehen.add(schluessel)
+            alt = belege.get(schluessel)
+            if alt and alt.get("geaendert") == meta["geaendert"] and alt.get("leser") == LESER_VERSION:
+                alt["meta"] = {**meta, "quelle": "paperless"}
+                continue
+            try:
+                text = await quellen.paperless_inhalt(self.hass, zugang, meta["id"])
+            except (quellen.QuellenFehler, TimeoutError, OSError) as err:
+                meldungen.append(f"Paperless-Dokument {meta['id']}: {err}")
+                continue
+            belege[schluessel] = await self._beleg({**meta, "quelle": "paperless"}, text)
+            neu += 1
+        for schluessel in [k for k in belege if k.startswith("paperless:") and k not in gesehen]:
+            belege.pop(schluessel)
+        self.status["quellen"]["paperless"] = {"zustand": "ok", "treffer": len(liste), "neu_gelesen": neu,
+                                               "relevant": sum(1 for k, b in belege.items()
+                                                               if k.startswith("paperless:") and b.get("relevant")),
+                                               "name": zugang.get("titel")}
+
+    async def _drive(self, meldungen: list[str]) -> None:
+        zugang = quellen.webdav_zugang(self.hass, self.opt.get(CONF_WEBDAV))
+        if not zugang:
+            self.status["quellen"]["drive"] = {"zustand": "nicht eingerichtet"}
+            return
+        ordner = [o.strip() for o in re.split(r"[,;\n]", str(self.opt.get(CONF_DRIVE_ORDNER) or "")) if o.strip()]
+        automatisch = False
+        if not ordner:
+            gemerkt = self.daten.get("drive_gefunden") or {}
+            if gemerkt.get("zeit") and gemerkt["zeit"] > (dt_util.now() - dt.timedelta(days=7)).isoformat():
+                ordner = list(gemerkt.get("ordner") or [])
+            else:
+                try:
+                    ordner = await quellen.webdav_ordner_finden(self.hass, zugang)
+                except Exception as err:  # noqa: BLE001 – Suche ist ein Komfort, kein Muss
+                    meldungen.append(f"Synology Drive: Ordnersuche fehlgeschlagen ({err})")
+                    ordner = []
+                self.daten["drive_gefunden"] = {"zeit": dt_util.now().isoformat(timespec="seconds"), "ordner": ordner}
+            automatisch = True
+            if not ordner:
+                self.status["quellen"]["drive"] = {"zustand": "keine passenden Ordner gefunden",
+                                                   "name": zugang.get("titel")}
+                return
+        try:
+            dateien = await quellen.webdav_liste(self.hass, zugang, ordner)
+        except (quellen.QuellenFehler, TimeoutError, OSError) as err:
+            meldungen.append(f"Synology Drive: {err}")
+            self.status["quellen"]["drive"] = {"zustand": "fehler", "text": str(err)}
+            return
+        belege = self.daten["belege"]
+        neu = 0
+        gesehen = set()
+        for d in dateien:
+            schluessel = f"drive:{d['pfad']}"
+            gesehen.add(schluessel)
+            stand = d.get("etag") or d.get("geaendert")
+            alt = belege.get(schluessel)
+            if alt and alt.get("geaendert") == stand and alt.get("leser") == LESER_VERSION:
+                continue
+            try:
+                text = await quellen.webdav_text(self.hass, zugang, d["pfad"])
+            except (quellen.QuellenFehler, TimeoutError, OSError) as err:
+                meldungen.append(f"Synology Drive {d['pfad']}: {err}")
+                continue
+            titel = d["pfad"].rsplit("/", 1)[-1]
+            meta = {"id": d["pfad"], "titel": titel, "datum": _datum_aus_http(d.get("geaendert")), "geaendert": stand,
+                    "quelle": "drive", "url": None}
+            if not text.strip():
+                belege[schluessel] = {"geaendert": stand, "leser": LESER_VERSION, "relevant": False, "beleg": None,
+                                      "meta": {**meta, "hinweis": "keine Textebene (Scan ohne Texterkennung)"}}
+                continue
+            belege[schluessel] = await self._beleg(meta, text)
+            neu += 1
+        for schluessel in [k for k in belege if k.startswith("drive:") and k not in gesehen]:
+            belege.pop(schluessel)
+        self.status["quellen"]["drive"] = {"zustand": "ok", "dateien": len(dateien), "neu_gelesen": neu,
+                                           "name": zugang.get("titel"), "ordner": ordner, "automatisch": automatisch,
+                                           "relevant": sum(1 for k, b in belege.items()
+                                                           if k.startswith("drive:") and b.get("relevant")),
+                                           "ohne_text": sum(1 for k, b in belege.items() if k.startswith("drive:")
+                                                            and (b.get("meta") or {}).get("hinweis"))}
+
+    async def _mails(self, meldungen: list[str]) -> None:
+        zugang = quellen.imap_zugang(self.hass, self.opt.get(CONF_IMAP))
+        if not zugang:
+            self.status["quellen"]["mail"] = {"zustand": "nicht eingerichtet"}
+            return
+        bekannt = [u for u in self.daten["mail_uids"]]
+        try:
+            erg = await self.hass.async_add_executor_job(quellen.mails_holen, zugang, bekannt)
+        except Exception as err:  # noqa: BLE001 – IMAP wirft viele Fehlerarten
+            meldungen.append(f"Mails: {err}")
+            self.status["quellen"]["mail"] = {"zustand": "fehler", "text": str(err)}
+            return
+        belege = self.daten["belege"]
+        neu = 0
+        for uid, m in erg["neu"].items():
+            datum = (m.get("datum") or "")[:10] or None
+            teile = [("text", m["betreff"], m["text"])] + [(f"a{i}", a["name"], a["text"])
+                                                         for i, a in enumerate(m.get("anhaenge") or []) if a["text"]]
+            for kennung, titel, text in teile:
+                meta = {"id": f"{uid}:{kennung}", "titel": titel or m["betreff"], "datum": datum, "geaendert": uid,
+                        "quelle": "mail", "absender": m.get("absender")}
+                eintrag = await self._beleg(meta, f"{m.get('absender') or ''}\n{text}")
+                if eintrag["relevant"]:
+                    belege[f"mail:{uid}:{kennung}"] = eintrag
+                    neu += 1
+        self.daten["mail_uids"] = sorted(set(self.daten["mail_uids"]) | set(erg["neu"]),
+                                         key=lambda u: int(u) if str(u).isdigit() else 0)[-3000:]
+        self.status["quellen"]["mail"] = {"zustand": "ok", "treffer": len(erg["uids"]), "neu_relevant": neu,
+                                          "name": zugang.get("titel"),
+                                          "relevant": sum(1 for k in belege if k.startswith("mail:"))}
+
+    async def _inventar(self, meldungen: list[str]) -> None:
+        """Paperless-Metadaten für den Bereich Ordnung (höchstens einmal am Tag)."""
+        if not self.opt.get(CONF_ORDNUNG, True):
+            return
+        zeit = self.daten.get("inventar_zeit")
+        if zeit and zeit > (dt_util.now() - dt.timedelta(hours=20)).isoformat():
+            return
+        zugang = quellen.paperless_zugang(self.hass, self.opt.get(CONF_PAPERLESS))
+        if not zugang:
+            return
+        try:
+            self.daten["inventar"] = await quellen.paperless_inventar(self.hass, zugang)
+            self.daten["inventar_zeit"] = dt_util.now().isoformat(timespec="seconds")
+        except (quellen.QuellenFehler, TimeoutError, OSError) as err:
+            meldungen.append(f"Paperless-Übersicht: {err}")
+
+    async def _spot(self, meldungen: list[str]) -> None:
+        if not self.opt.get(CONF_SPOT, True):
+            return
+        heute = dt_util.now().date()
+        spot = {int(k): v for k, v in (self.daten.get("spot") or {}).items()}
+        spot = markt.kuerzen(spot, heute, SPOT_TAGE)
+        abgerufen = 0
+        for von, bis in markt.fehlende_tage(spot, heute, SPOT_TAGE)[:16]:
+            try:
+                unix, preise = await quellen.spot_holen(self.hass, von, bis)
+            except (quellen.QuellenFehler, TimeoutError, OSError, ValueError) as err:
+                meldungen.append(f"Börsenstrompreise: {err}")
+                break
+            spot.update(markt.stunden_aus_api(unix, preise))
+            abgerufen += 1
+        self.daten["spot"] = {str(k): v for k, v in spot.items()}
+        if abgerufen:
+            self.daten["spot_abruf"] = dt_util.now().isoformat(timespec="seconds")
+        self.status["quellen"]["spot"] = {"zustand": "ok", "stunden": len(spot), "abrufe": abgerufen}
+
+    # ------------------------------------------------------------------ Berechnen (Executor)
+
+    @staticmethod
+    def _berechnen(k: dict[str, Any], daten: dict[str, Any], ha: dict[str, Any], spot: dict[int, float]
+                   ) -> dict[str, Any]:
+        return gesamt.berechnen(k, daten, ha, spot, VERSION, dt_util.now().isoformat(timespec="seconds"))
+
+    def _historie(self, ergebnis: dict[str, Any]) -> None:
+        """Hinweise: erstmals/zuletzt gesehen; Monatsstand der wichtigsten Zahlen für den langen Verlauf."""
+        jetzt = self._heute()
+        hist = self.daten["hinweis_historie"]
+        aktuell = set()
+        for h in ergebnis["hinweise"]:
+            aktuell.add(h["id"])
+            e = hist.setdefault(h["id"], {"erstmals": jetzt})
+            e.update({"zuletzt": jetzt, "titel": h["titel"], "schwere": h["schwere"], "erledigt": None})
+            h["erstmals"] = e["erstmals"]
+        for hid, e in hist.items():
+            if hid not in aktuell and not e.get("erledigt"):
+                e["erledigt"] = jetzt
+        if len(hist) > HISTORIE_MAX:
+            for hid in sorted(hist, key=lambda i: hist[i].get("zuletzt") or "")[: len(hist) - HISTORIE_MAX]:
+                hist.pop(hid)
+        ergebnis["hinweis_verlauf"] = sorted(({"id": i, **e} for i, e in hist.items() if e.get("erledigt")),
+                                             key=lambda e: e.get("erledigt") or "", reverse=True)[:60]
+        kz = ergebnis["kennzahlen"]
+        self.daten["verlauf"][jetzt[:7]] = {k: kz.get(k) for k in ("strompreis_ct", "strom_kosten_jahr",
+                                                                   "strom_kwh_jahr", "wasser_kosten_jahr",
+                                                                   "grundsteuer_jahr", "hauskosten_monat",
+                                                                   "hinweise_offen")}
+        ergebnis["verlauf"] = dict(sorted(self.daten["verlauf"].items())[-60:])
+
+    # ------------------------------------------------------------------ Eingaben (Dienste)
+
+    async def async_liste(self, art: str, felder: dict[str, Any], loeschen: str | None) -> dict[str, Any]:
+        """Handeinträge (tarife, zaehler, abrechnungen, grundsteuer) anlegen, ändern oder löschen."""
+        liste = self.daten["eingaben"].setdefault(art, [])
+        if loeschen:
+            self.daten["eingaben"][art] = [x for x in liste if x.get("id") != loeschen]
+            await self.async_aktualisieren(f"{art} gelöscht", holen=False)
+            return {"geloescht": loeschen}
+        eid = felder.pop("id", None) or f"h_{uuid.uuid4().hex[:8]}"
+        bestehend = next((x for x in liste if x.get("id") == eid), None)
+        sauber = {k: v for k, v in felder.items() if v not in (None, "")}
+        if bestehend:
+            bestehend.update(sauber)
+        else:
+            liste.append({"id": eid, **sauber})
+        await self.async_aktualisieren(f"{art} gespeichert", holen=False)
+        return {"id": eid}
+
+    async def async_beantworten(self, hid: str, antwort: str, notiz: str | None) -> dict[str, Any]:
+        antworten = self.daten["antworten"]
+        if antwort == "zuruecksetzen":
+            antworten.pop(hid, None)
+        else:
+            alt = antworten.get(hid) or {}
+            antworten[hid] = {"art": antwort if antwort != "notiz" else (alt.get("art") or "notiz"),
+                              "notiz": notiz if notiz is not None else alt.get("notiz", ""),
+                              "zeit": dt_util.now().isoformat(timespec="seconds")}
+        await self.async_aktualisieren(f"Antwort {antwort}", holen=False)
+        return {"hinweis": hid, "antwort": antworten.get(hid)}
+
+    async def async_checkliste(self, punkt: str, status: str, notiz: str | None) -> dict[str, Any]:
+        liste = self.daten["eingaben"].setdefault("checkliste", {})
+        if status == "zuruecksetzen":
+            liste.pop(punkt, None)
+        else:
+            liste[punkt] = {"status": status, "notiz": notiz or (liste.get(punkt) or {}).get("notiz"),
+                            "zeit": dt_util.now().isoformat(timespec="seconds")}
+        await self.async_aktualisieren("Checkliste", holen=False)
+        return {"punkt": punkt, "eintrag": liste.get(punkt)}
+
+    async def async_probelauf(self, text: str, titel: str) -> dict[str, Any]:
+        beleg = await self.hass.async_add_executor_job(
+            auslesen.beleg_lesen, {"id": "probe", "titel": titel, "datum": self._heute(), "text": text})
+        return {"beleg": beleg, "relevant": auslesen.relevant(beleg)}
+
+
+def _leer() -> dict[str, Any]:
+    return copy.deepcopy(LEER)
+
+
+def _datum_aus_http(wert: str | None) -> str | None:
+    if not wert:
+        return None
+    try:
+        from email.utils import parsedate_to_datetime  # noqa: PLC0415
+
+        return parsedate_to_datetime(wert).date().isoformat()
+    except (TypeError, ValueError):
+        return None

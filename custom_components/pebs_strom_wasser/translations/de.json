@@ -1,0 +1,434 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Haushalt & Grundstück",
+        "description": "Angaben für Rechner und Hinweise. Alles lässt sich später in den Optionen ändern.",
+        "data": {
+          "personen": "Personen im Haushalt",
+          "kinder_minderjaehrig": "Minderjährige Kinder",
+          "wohnflaeche": "Wohnfläche",
+          "grundstueck_m2": "Grundstücksfläche",
+          "bodenrichtwert": "Bodenrichtwert",
+          "hebesatz": "Hebesatz Grundsteuer B",
+          "versiegelte_flaeche": "Versiegelte Fläche",
+          "pool_m3": "Poolwasser pro Jahr",
+          "garten_m3": "Gartenwasser pro Jahr"
+        },
+        "data_description": {
+          "personen": "Für Liter je Person und Tag.",
+          "kinder_minderjaehrig": "Für Erbfolge, Sorgerechtsverfügung und Hinweise.",
+          "wohnflaeche": "Für Kosten je m².",
+          "grundstueck_m2": "Für den Grundsteuer-Rechner (Fläche laut Grundbuch).",
+          "bodenrichtwert": "Aus BORIS-BW, Stand 01.01.2022.",
+          "hebesatz": "Leer lassen für den hinterlegten Wert der Gemeinde.",
+          "versiegelte_flaeche": "Für die Niederschlagswassergebühr; leer = aus der Abrechnung.",
+          "pool_m3": "Füllen und Nachfüllen, für die Ersparnis mit Gartenwasserzähler.",
+          "garten_m3": "Gießen, Bewässerung."
+        }
+      },
+      "quellen": {
+        "title": "Quellen",
+        "description": "Woher Rechnungen, Verträge und Bescheide kommen. Es wird nur gelesen.",
+        "data": {
+          "paperless_eintrag": "Paperless-ngx",
+          "paperless_suche": "Paperless-Suche",
+          "webdav_eintrag": "Synology Drive (WebDAV)",
+          "drive_ordner": "Drive-Ordner",
+          "imap_eintrag": "Mailkonto (IMAP)",
+          "intervall_stunden": "Abruf alle",
+          "paperless_ordnung": "Paperless-Ordnung auswerten"
+        },
+        "data_description": {
+          "paperless_eintrag": "Zugang der Paperless-Integration.",
+          "paperless_suche": "Volltextsuche nach Rechnungen, Bescheiden und Vorsorgedokumenten.",
+          "webdav_eintrag": "Zugang der WebDAV-Integration.",
+          "drive_ordner": "Ordner mit Komma oder Zeilenumbruch getrennt; leer = automatisch suchen.",
+          "imap_eintrag": "Versorger-Mails, Rechnungsanhänge und Finanzguru-Vorschau.",
+          "intervall_stunden": "Stunden zwischen zwei Abrufen.",
+          "paperless_ordnung": "Einmal am Tag Metadaten aller Dokumente zählen (keine Inhalte)."
+        }
+      },
+      "energie": {
+        "title": "Energie",
+        "description": "Zähler kommen automatisch aus dem Energie-Dashboard – hier nur abweichende Werte eintragen.",
+        "data": {
+          "netz_bezug": "Netzbezug (Zähler)",
+          "netz_einspeisung": "Einspeisung (Zähler)",
+          "pv_erzeugung": "PV-Erzeugung",
+          "wp_strom": "Wärmepumpe Strom",
+          "wp_waerme": "Wärmepumpe erzeugte Wärme",
+          "wallbox": "Wallbox",
+          "preis_helfer": "Preis-Helfer",
+          "preis_sync": "Preis-Helfer nachziehen",
+          "spotpreise": "Börsenpreise laden",
+          "dyn_aufschlag_ct": "Aufschlag dynamischer Tarif",
+          "dyn_grundpreis": "Grundpreis dynamischer Tarif"
+        },
+        "data_description": {
+          "netz_bezug": "Leer = aus dem Energie-Dashboard.",
+          "netz_einspeisung": "Leer = aus dem Energie-Dashboard.",
+          "pv_erzeugung": "Leer = aus dem Energie-Dashboard.",
+          "wp_strom": "Leer = Geräte mit Wärmepumpe/Heizung im Namen.",
+          "wp_waerme": "Für Jahresarbeitszahl und Vergleich mit Gas; leer = automatisch.",
+          "wallbox": "Leer = Gerät mit Wallbox im Namen.",
+          "preis_helfer": "Helfer mit dem Strompreis im Energie-Dashboard; leer = automatisch.",
+          "preis_sync": "Setzt den Helfer auf den Arbeitspreis des aktuellen Vertrags.",
+          "spotpreise": "Für die Simulation eines dynamischen Tarifs (Energy-Charts).",
+          "dyn_aufschlag_ct": "Netzentgelt, Umlagen, Steuern und Marge je kWh brutto.",
+          "dyn_grundpreis": "Je Monat brutto."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Ist schon eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Einstellungen",
+        "menu_options": {
+          "haushalt": "Haushalt & Grundstück",
+          "quellen": "Quellen",
+          "energie": "Energie"
+        }
+      },
+      "haushalt": {
+        "title": "Haushalt & Grundstück",
+        "data": {
+          "personen": "Personen im Haushalt",
+          "kinder_minderjaehrig": "Minderjährige Kinder",
+          "wohnflaeche": "Wohnfläche",
+          "grundstueck_m2": "Grundstücksfläche",
+          "bodenrichtwert": "Bodenrichtwert",
+          "hebesatz": "Hebesatz Grundsteuer B",
+          "versiegelte_flaeche": "Versiegelte Fläche",
+          "pool_m3": "Poolwasser pro Jahr",
+          "garten_m3": "Gartenwasser pro Jahr"
+        },
+        "data_description": {
+          "personen": "Für Liter je Person und Tag.",
+          "kinder_minderjaehrig": "Für Erbfolge, Sorgerechtsverfügung und Hinweise.",
+          "wohnflaeche": "Für Kosten je m².",
+          "grundstueck_m2": "Für den Grundsteuer-Rechner (Fläche laut Grundbuch).",
+          "bodenrichtwert": "Aus BORIS-BW, Stand 01.01.2022.",
+          "hebesatz": "Leer lassen für den hinterlegten Wert der Gemeinde.",
+          "versiegelte_flaeche": "Für die Niederschlagswassergebühr; leer = aus der Abrechnung.",
+          "pool_m3": "Füllen und Nachfüllen, für die Ersparnis mit Gartenwasserzähler.",
+          "garten_m3": "Gießen, Bewässerung."
+        }
+      },
+      "quellen": {
+        "title": "Quellen",
+        "data": {
+          "paperless_eintrag": "Paperless-ngx",
+          "paperless_suche": "Paperless-Suche",
+          "webdav_eintrag": "Synology Drive (WebDAV)",
+          "drive_ordner": "Drive-Ordner",
+          "imap_eintrag": "Mailkonto (IMAP)",
+          "intervall_stunden": "Abruf alle",
+          "paperless_ordnung": "Paperless-Ordnung auswerten"
+        },
+        "data_description": {
+          "paperless_eintrag": "Zugang der Paperless-Integration.",
+          "paperless_suche": "Volltextsuche nach Rechnungen, Bescheiden und Vorsorgedokumenten.",
+          "webdav_eintrag": "Zugang der WebDAV-Integration.",
+          "drive_ordner": "Ordner mit Komma oder Zeilenumbruch getrennt; leer = automatisch suchen.",
+          "imap_eintrag": "Versorger-Mails, Rechnungsanhänge und Finanzguru-Vorschau.",
+          "intervall_stunden": "Stunden zwischen zwei Abrufen.",
+          "paperless_ordnung": "Einmal am Tag Metadaten aller Dokumente zählen (keine Inhalte)."
+        }
+      },
+      "energie": {
+        "title": "Energie",
+        "data": {
+          "netz_bezug": "Netzbezug (Zähler)",
+          "netz_einspeisung": "Einspeisung (Zähler)",
+          "pv_erzeugung": "PV-Erzeugung",
+          "wp_strom": "Wärmepumpe Strom",
+          "wp_waerme": "Wärmepumpe erzeugte Wärme",
+          "wallbox": "Wallbox",
+          "preis_helfer": "Preis-Helfer",
+          "preis_sync": "Preis-Helfer nachziehen",
+          "spotpreise": "Börsenpreise laden",
+          "dyn_aufschlag_ct": "Aufschlag dynamischer Tarif",
+          "dyn_grundpreis": "Grundpreis dynamischer Tarif"
+        },
+        "data_description": {
+          "netz_bezug": "Leer = aus dem Energie-Dashboard.",
+          "netz_einspeisung": "Leer = aus dem Energie-Dashboard.",
+          "pv_erzeugung": "Leer = aus dem Energie-Dashboard.",
+          "wp_strom": "Leer = Geräte mit Wärmepumpe/Heizung im Namen.",
+          "wp_waerme": "Für Jahresarbeitszahl und Vergleich mit Gas; leer = automatisch.",
+          "wallbox": "Leer = Gerät mit Wallbox im Namen.",
+          "preis_helfer": "Helfer mit dem Strompreis im Energie-Dashboard; leer = automatisch.",
+          "preis_sync": "Setzt den Helfer auf den Arbeitspreis des aktuellen Vertrags.",
+          "spotpreise": "Für die Simulation eines dynamischen Tarifs (Energy-Charts).",
+          "dyn_aufschlag_ct": "Netzentgelt, Umlagen, Steuern und Marge je kWh brutto.",
+          "dyn_grundpreis": "Je Monat brutto."
+        }
+      }
+    }
+  },
+  "services": {
+    "aktualisieren": {
+      "name": "Aktualisieren",
+      "description": "Dokumente, Mails, Statistiken und Börsenpreise neu holen und auswerten."
+    },
+    "daten": {
+      "name": "Daten abrufen",
+      "description": "Gesamtes Ergebnis für die Karte."
+    },
+    "tarif_eintragen": {
+      "name": "Tarif eintragen",
+      "description": "Vertrag von Hand erfassen oder korrigieren.",
+      "fields": {
+        "id": {
+          "name": "Eintrag",
+          "description": "Vorhandenen Eintrag ändern."
+        },
+        "loeschen": {
+          "name": "Löschen",
+          "description": "Eintrag mit dieser Kennung löschen."
+        },
+        "sparte": {
+          "name": "Sparte",
+          "description": "Strom, Wasser, Gas oder Einspeisung."
+        },
+        "lieferant": {
+          "name": "Lieferant",
+          "description": "Name des Versorgers."
+        },
+        "tarif": {
+          "name": "Tarif",
+          "description": "Tarifname."
+        },
+        "beginn": {
+          "name": "Beginn",
+          "description": "Lieferbeginn."
+        },
+        "ende": {
+          "name": "Ende",
+          "description": "Lieferende, falls bekannt."
+        },
+        "ap_ct_brutto": {
+          "name": "Arbeitspreis",
+          "description": "ct je kWh brutto."
+        },
+        "gp_monat_brutto": {
+          "name": "Grundpreis",
+          "description": "Euro je Monat brutto."
+        },
+        "bonus_eur": {
+          "name": "Bonus",
+          "description": "Neukunden- oder Sofortbonus."
+        },
+        "bonus_datum": {
+          "name": "Bonus fällig am",
+          "description": "Auszahlungstermin."
+        },
+        "preisgarantie_bis": {
+          "name": "Preisgarantie bis",
+          "description": "Letzter Tag der Garantie."
+        },
+        "laufzeit_monate": {
+          "name": "Mindestlaufzeit",
+          "description": "In Monaten."
+        },
+        "kuendigungsfrist_monate": {
+          "name": "Kündigungsfrist",
+          "description": "In Monaten."
+        },
+        "abschlag_eur": {
+          "name": "Abschlag",
+          "description": "Monatlicher Abschlag."
+        },
+        "notiz": {
+          "name": "Notiz",
+          "description": "Freitext."
+        }
+      }
+    },
+    "zaehlerstand_eintragen": {
+      "name": "Zählerstand eintragen",
+      "description": "Stand von Strom-, Wasser- oder Gaszähler.",
+      "fields": {
+        "id": {
+          "name": "Eintrag",
+          "description": "Vorhandenen Eintrag ändern."
+        },
+        "loeschen": {
+          "name": "Löschen",
+          "description": "Eintrag mit dieser Kennung löschen."
+        },
+        "sparte": {
+          "name": "Sparte",
+          "description": "Strom, Wasser, Gas oder Einspeisung."
+        },
+        "datum": {
+          "name": "Datum",
+          "description": "Tag der Ablesung."
+        },
+        "stand": {
+          "name": "Stand",
+          "description": "kWh bzw. m³."
+        },
+        "zaehler": {
+          "name": "Zählernummer",
+          "description": "Optional."
+        }
+      }
+    },
+    "abrechnung_eintragen": {
+      "name": "Abrechnung eintragen",
+      "description": "Fehlende Jahresabrechnung von Hand nachtragen.",
+      "fields": {
+        "id": {
+          "name": "Eintrag",
+          "description": "Vorhandenen Eintrag ändern."
+        },
+        "loeschen": {
+          "name": "Löschen",
+          "description": "Eintrag mit dieser Kennung löschen."
+        },
+        "sparte": {
+          "name": "Sparte",
+          "description": "Strom, Wasser, Gas oder Einspeisung."
+        },
+        "von": {
+          "name": "Von",
+          "description": "Beginn des Abrechnungszeitraums."
+        },
+        "bis": {
+          "name": "Bis",
+          "description": "Ende des Abrechnungszeitraums."
+        },
+        "menge": {
+          "name": "Menge",
+          "description": "kWh bzw. m³."
+        },
+        "kosten": {
+          "name": "Kosten",
+          "description": "Gesamtbetrag brutto."
+        },
+        "abschlag_neu": {
+          "name": "Neuer Abschlag",
+          "description": "Laut Rechnung."
+        },
+        "lieferant": {
+          "name": "Lieferant",
+          "description": "Name des Versorgers."
+        },
+        "notiz": {
+          "name": "Notiz",
+          "description": "Freitext."
+        }
+      }
+    },
+    "grundsteuer_eintragen": {
+      "name": "Grundsteuer eintragen",
+      "description": "Grundsteuer je Objekt erfassen oder einer Abbuchung zuordnen.",
+      "fields": {
+        "id": {
+          "name": "Eintrag",
+          "description": "Vorhandenen Eintrag ändern."
+        },
+        "loeschen": {
+          "name": "Löschen",
+          "description": "Eintrag mit dieser Kennung löschen."
+        },
+        "objekt": {
+          "name": "Objekt",
+          "description": "Bezeichnung, z. B. Straße und Hausnummer."
+        },
+        "abbuchung": {
+          "name": "Abbuchung",
+          "description": "Name der Abbuchung in der Finanzguru-Vorschau, die zu diesem Objekt gehört."
+        },
+        "jahresbetrag": {
+          "name": "Jahresbetrag",
+          "description": "Laut Bescheid."
+        },
+        "flaeche": {
+          "name": "Fläche",
+          "description": "Grundstücksfläche."
+        },
+        "bodenrichtwert": {
+          "name": "Bodenrichtwert",
+          "description": "Euro je m²."
+        },
+        "hebesatz": {
+          "name": "Hebesatz",
+          "description": "In Prozent."
+        },
+        "messbetrag": {
+          "name": "Messbetrag",
+          "description": "Laut Messbescheid."
+        },
+        "grundsteuerwert": {
+          "name": "Grundsteuerwert",
+          "description": "Laut Wertbescheid."
+        },
+        "anteil": {
+          "name": "Eigener Anteil",
+          "description": "Bei Miteigentum, z. B. 0,25."
+        },
+        "notiz": {
+          "name": "Notiz",
+          "description": "Freitext."
+        }
+      }
+    },
+    "hinweis_beantworten": {
+      "name": "Hinweis beantworten",
+      "description": "Hinweis als erledigt markieren, ignorieren oder eine Notiz speichern.",
+      "fields": {
+        "hinweis_id": {
+          "name": "Hinweis",
+          "description": "Kennung des Hinweises."
+        },
+        "antwort": {
+          "name": "Antwort",
+          "description": "erledigt, ignorieren, notiz oder zuruecksetzen."
+        },
+        "notiz": {
+          "name": "Notiz",
+          "description": "Freitext."
+        }
+      }
+    },
+    "checkliste_setzen": {
+      "name": "Vorsorge-Checkliste",
+      "description": "Punkt der Vorsorge-Checkliste setzen.",
+      "fields": {
+        "punkt": {
+          "name": "Punkt",
+          "description": "Kennung, z. B. testament."
+        },
+        "status": {
+          "name": "Status",
+          "description": "erledigt, offen, nicht_relevant oder zuruecksetzen."
+        },
+        "notiz": {
+          "name": "Notiz",
+          "description": "Wo liegt das Dokument?"
+        }
+      }
+    },
+    "probelauf": {
+      "name": "Probelauf",
+      "description": "Einen Dokumenttext auswerten, ohne etwas zu speichern.",
+      "fields": {
+        "text": {
+          "name": "Text",
+          "description": "Dokumenttext."
+        },
+        "titel": {
+          "name": "Titel",
+          "description": "Optional."
+        }
+      }
+    }
+  }
+}

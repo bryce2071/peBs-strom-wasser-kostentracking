@@ -1,0 +1,266 @@
+aktualisieren:
+daten:
+tarif_eintragen:
+  fields:
+    id:
+      selector:
+        text:
+    loeschen:
+      selector:
+        text:
+    sparte:
+      default: strom
+      selector:
+        select:
+          options: [strom, wasser, gas, einspeisung]
+    lieferant:
+      selector:
+        text:
+    tarif:
+      selector:
+        text:
+    beginn:
+      selector:
+        date:
+    ende:
+      selector:
+        date:
+    ap_ct_brutto:
+      selector:
+        number:
+          min: 0
+          max: 200
+          step: 0.01
+          unit_of_measurement: ct/kWh
+          mode: box
+    gp_monat_brutto:
+      selector:
+        number:
+          min: 0
+          max: 200
+          step: 0.01
+          unit_of_measurement: €/Monat
+          mode: box
+    bonus_eur:
+      selector:
+        number:
+          min: 0
+          max: 5000
+          step: 0.01
+          unit_of_measurement: €
+          mode: box
+    bonus_datum:
+      selector:
+        date:
+    preisgarantie_bis:
+      selector:
+        date:
+    laufzeit_monate:
+      selector:
+        number:
+          min: 0
+          max: 60
+          step: 1
+          mode: box
+    kuendigungsfrist_monate:
+      selector:
+        number:
+          min: 0
+          max: 12
+          step: 1
+          mode: box
+    abschlag_eur:
+      selector:
+        number:
+          min: 0
+          max: 5000
+          step: 0.01
+          unit_of_measurement: €
+          mode: box
+    notiz:
+      selector:
+        text:
+zaehlerstand_eintragen:
+  fields:
+    id:
+      selector:
+        text:
+    loeschen:
+      selector:
+        text:
+    sparte:
+      default: strom
+      selector:
+        select:
+          options: [strom, wasser, gas, einspeisung]
+    datum:
+      selector:
+        date:
+    stand:
+      selector:
+        number:
+          min: 0
+          max: 10000000
+          step: 0.001
+          mode: box
+    zaehler:
+      selector:
+        text:
+abrechnung_eintragen:
+  fields:
+    id:
+      selector:
+        text:
+    loeschen:
+      selector:
+        text:
+    sparte:
+      default: wasser
+      selector:
+        select:
+          options: [strom, wasser, gas, einspeisung]
+    von:
+      selector:
+        date:
+    bis:
+      selector:
+        date:
+    menge:
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          step: 0.001
+          mode: box
+    kosten:
+      selector:
+        number:
+          min: -100000
+          max: 100000
+          step: 0.01
+          unit_of_measurement: €
+          mode: box
+    abschlag_neu:
+      selector:
+        number:
+          min: -5000
+          max: 5000
+          step: 0.01
+          unit_of_measurement: €
+          mode: box
+    lieferant:
+      selector:
+        text:
+    notiz:
+      selector:
+        text:
+grundsteuer_eintragen:
+  fields:
+    id:
+      selector:
+        text:
+    loeschen:
+      selector:
+        text:
+    objekt:
+      selector:
+        text:
+    abbuchung:
+      selector:
+        text:
+    jahresbetrag:
+      selector:
+        number:
+          min: 0
+          max: 100000
+          step: 0.01
+          unit_of_measurement: €
+          mode: box
+    flaeche:
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          step: 0.01
+          unit_of_measurement: m²
+          mode: box
+    bodenrichtwert:
+      selector:
+        number:
+          min: 0
+          max: 50000
+          step: 0.01
+          unit_of_measurement: €/m²
+          mode: box
+    hebesatz:
+      selector:
+        number:
+          min: 0
+          max: 3000
+          step: 1
+          unit_of_measurement: "%"
+          mode: box
+    messbetrag:
+      selector:
+        number:
+          min: 0
+          max: 100000
+          step: 0.01
+          unit_of_measurement: €
+          mode: box
+    grundsteuerwert:
+      selector:
+        number:
+          min: 0
+          max: 100000000
+          step: 0.01
+          unit_of_measurement: €
+          mode: box
+    anteil:
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.001
+          mode: box
+    notiz:
+      selector:
+        text:
+hinweis_beantworten:
+  fields:
+    hinweis_id:
+      required: true
+      selector:
+        text:
+    antwort:
+      required: true
+      selector:
+        select:
+          options: [erledigt, ignorieren, notiz, zuruecksetzen]
+    notiz:
+      selector:
+        text:
+checkliste_setzen:
+  fields:
+    punkt:
+      required: true
+      selector:
+        text:
+    status:
+      required: true
+      selector:
+        select:
+          options: [erledigt, offen, nicht_relevant, zuruecksetzen]
+    notiz:
+      selector:
+        text:
+probelauf:
+  fields:
+    text:
+      required: true
+      selector:
+        text:
+          multiline: true
+    titel:
+      selector:
+        text:
