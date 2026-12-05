@@ -107,7 +107,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def _daten(call: ServiceCall) -> ServiceResponse:
         u = _uebersicht(hass)
-        return {**u.ergebnis, "status": u.status}
+        return {**(u.ergebnis or {}), "status": u.status}
 
     async def _tarif(call: ServiceCall) -> ServiceResponse:
         d = dict(call.data)

@@ -87,9 +87,13 @@ def _schema(hass: HomeAssistant, felder: tuple[str, ...], werte: dict[str, Any])
     for f in felder:
         standard = werte.get(f, STANDARD.get(f))
         if f in GANZ or f in KOMMA:
-            sel = selector.NumberSelector(selector.NumberSelectorConfig(
-                min=1 if f == CONF_INTERVALL else 0, max=GRENZE.get(f, 100000), step=1 if f in GANZ else 0.01,
-                unit_of_measurement=EINHEIT.get(f), mode=selector.NumberSelectorMode.BOX))
+            # unit_of_measurement nur mitgeben, wenn es eine gibt – None lehnt der Selektor ab
+            konfig = selector.NumberSelectorConfig(min=1 if f == CONF_INTERVALL else 0, max=GRENZE.get(f, 100000),
+                                                   step=1 if f in GANZ else 0.01,
+                                                   mode=selector.NumberSelectorMode.BOX)
+            if EINHEIT.get(f):
+                konfig["unit_of_measurement"] = EINHEIT[f]
+            sel = selector.NumberSelector(konfig)
         elif f in JA_NEIN:
             sel = selector.BooleanSelector()
         elif f in (CONF_PAPERLESS, CONF_WEBDAV, CONF_IMAP):
