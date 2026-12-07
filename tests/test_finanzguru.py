@@ -8,7 +8,7 @@ from xml.sax.saxutils import escape
 
 import pytest
 
-for _paket in ("pebs_versicherungen", "pebs_strom_wasser"):
+for _paket in ("pebs_kontoauszuege", "pebs_versicherungen", "pebs_strom_wasser"):
     try:
         fg = importlib.import_module(f"custom_components.{_paket}.finanzguru")
         break

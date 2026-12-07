@@ -2,14 +2,16 @@
 
 Mit Finanzguru PLUS lassen sich alle Buchungen aller verbundenen Konten als Excel-Datei exportieren
 („JJJJMMTT-Export-Alle_Buchungen.xlsx“). Gelesen wird das erste Tabellenblatt; die Spalten werden über ihre
-Überschriften gefunden, die Reihenfolge ist egal. Kontonummern und IBANs werden nicht übernommen.
+Überschriften gefunden, die Reihenfolge ist egal. Kontonummern und IBANs werden nicht übernommen (nur eine
+Prüfsumme als Kennung).
 
-Diese Datei ist in den peBs-Integrationen „Strom & Wasser“ und „Versicherungen & Verträge“ gleich.
+Diese Datei ist in den peBs-Integrationen „Kontoauszüge“, „Strom & Wasser“ und „Versicherungen & Verträge“ gleich.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import io
 import re
 import statistics
@@ -38,7 +40,22 @@ SPALTEN = {
     "analyse-umbuchung": "umbuchung",
     "analyse-umsatzart": "umsatzart",
     "split-typ": "split",
+    # weitere Spalten (für peBs Kontoauszüge; die anderen Integrationen brauchen sie nicht)
+    "buchungs-id": "id",
+    "referenz-original-id": "original_id",
+    "mandatsreferenz": "mandat",
+    "e-ref": "eref",
+    "waehrung": "waehrung",
+    "analyse-vom frei verfuegbaren einkommen ausgeschlossen": "ausgeschlossen",
+    "analyse-betrag": "analyse_betrag",
+    "tags": "tags",
+    "notiz": "notiz",
+    # IBANs werden nicht gespeichert – nur eine Kennung (Prüfsumme), um Umbuchungen und Gegenparteien zu erkennen
+    "iban beguenstigter/auftraggeber": "iban_gegen",
+    "referenzkonto": "iban_konto",
 }
+ZUSATZ = {"id", "original_id", "mandat", "eref", "waehrung", "ausgeschlossen", "analyse_betrag", "tags", "notiz",
+          "iban_gegen", "iban_konto"}
 PFLICHT = ("datum", "betrag")
 TURNUS = {"monatlich": "monatlich", "zweimonatlich": "zweimonatlich", "vierteljaehrlich": "vierteljährlich",
           "vierteljährlich": "vierteljährlich", "halbjaehrlich": "halbjährlich", "halbjährlich": "halbjährlich",
@@ -218,6 +235,14 @@ def _text(v: Any, laenge: int) -> str:
     return re.sub(r"\s+", " ", str(v or "")).strip()[:laenge]
 
 
+_IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[0-9]{4}){4}(?: ?[0-9]{1,4}){0,2}\b")
+
+
+def ohne_iban(s: str) -> str:
+    """IBANs im Text verdecken (DE12 3456 … → DE…1234) – Buchungstexte enthalten sie oft."""
+    return _IBAN.sub(lambda m: f"{m.group(0)[:2]}…{re.sub(r'\s', '', m.group(0))[-4:]}", s)
+
+
 def lesen(daten: bytes) -> dict[str, Any]:
     """Excel-Datei → ``{"buchungen": [...], "fehlende_spalten": [...]}``; jede Buchung als Dict der Felder."""
     if not daten or daten[:2] != b"PK":
@@ -249,7 +274,7 @@ def lesen(daten: bytes) -> dict[str, Any]:
         raise ExportFehler(f"Datei nicht lesbar ({err}).") from err
     if kopf is None:
         raise ExportFehler("Keine Spalten „Buchungstag“ und „Betrag“ gefunden.")
-    fehlend = sorted(set(SPALTEN.values()) - set(kopf.values()))
+    fehlend = sorted(set(SPALTEN.values()) - set(kopf.values()) - ZUSATZ)
     buchungen.sort(key=lambda b: b["datum"])
     return {"buchungen": buchungen, "fehlende_spalten": fehlend}
 
@@ -262,13 +287,35 @@ def _buchung(roh: dict[str, Any]) -> dict[str, Any] | None:
     turnus = _kopf(roh.get("turnus"))
     return {
         "datum": datum, "betrag": round(betrag, 2), "konto": konto_name(roh.get("konto")),
-        "kontostand": _zahl(roh.get("kontostand")), "gegenpartei": _text(roh.get("gegenpartei"), 80),
-        "zweck": _text(roh.get("zweck"), 300), "glaeubiger": _text(roh.get("glaeubiger"), 40),
+        "kontostand": _zahl(roh.get("kontostand")), "gegenpartei": ohne_iban(_text(roh.get("gegenpartei"), 80)),
+        "zweck": ohne_iban(_text(roh.get("zweck"), 300)), "glaeubiger": _text(roh.get("glaeubiger"), 40),
         "haupt": _text(roh.get("haupt"), 60), "unter": _text(roh.get("unter"), 60),
         "vertrag": _kopf(roh.get("vertrag")) in ("ja", "true", "1"), "turnus": TURNUS.get(turnus, turnus or ""),
         "vertrag_id": _text(roh.get("vertrag_id"), 60), "umbuchung": _kopf(roh.get("umbuchung")) in ("ja", "true", "1"),
         "umsatzart": _text(roh.get("umsatzart"), 30), "split": _text(roh.get("split"), 20),
+        "id": _text(roh.get("id"), 80), "original_id": _text(roh.get("original_id"), 80),
+        "mandat": _text(roh.get("mandat"), 60), "eref": _text(roh.get("eref"), 80),
+        "waehrung": _text(roh.get("waehrung"), 5).upper() or "EUR",
+        "ausgeschlossen": _kopf(roh.get("ausgeschlossen")) in ("ja", "true", "1"),
+        "analyse_betrag": _zahl(roh.get("analyse_betrag")), "analyse_art": _analyse_art(roh.get("analyse_betrag")),
+        "tags": _text(roh.get("tags"), 120), "notiz": _text(roh.get("notiz"), 300),
+        "gegen_kennung": kennung(roh.get("iban_gegen")), "konto_kennung": kennung(roh.get("iban_konto")),
     }
+
+
+def kennung(iban: Any) -> str:
+    """Prüfsumme statt IBAN: gleich für gleiche Konten, aber nicht zurückzurechnen."""
+    s = re.sub(r"\s+", "", str(iban or "")).upper()
+    if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{8,30}", s):
+        return ""
+    return hashlib.sha256(f"pebs:{s}".encode()).hexdigest()[:12]
+
+
+def _analyse_art(v: Any) -> str:
+    """Spalte „Analyse-Betrag“ enthält je nach Version eine Zahl oder „Einnahmen“/„Ausgaben“."""
+    if v is None or isinstance(v, (int, float)) or _zahl(v) is not None:
+        return ""
+    return _kopf(v)[:20]
 
 
 def stand(buchungen: list[dict[str, Any]], pfad: str | None = None) -> str | None:

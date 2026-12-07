@@ -3,7 +3,7 @@
  * Daten kommen per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.1.0";
+const VERSION = "1.1.1";
 const DOMAIN = "pebs_strom_wasser";
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
 
