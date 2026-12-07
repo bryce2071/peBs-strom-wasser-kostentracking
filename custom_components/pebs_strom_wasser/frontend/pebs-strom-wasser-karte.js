@@ -3,7 +3,7 @@
  * Daten kommen per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.1.1";
+const VERSION = "1.2.0";
 const DOMAIN = "pebs_strom_wasser";
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
 
@@ -160,13 +160,85 @@ class PebsStromWasserKarte extends HTMLElement {
             <button class="knopf" data-aktion="aktualisieren" title="Dokumente, Mails und Preise neu holen"><ha-icon icon="mdi:refresh"></ha-icon><span>Aktualisieren</span></button>
           </div>
         </div>
+        ${d && d.kennzahlen ? this._hilfeAllgemein() : ""}
         <nav class="tabs">${tabs}</nav>
         <div class="meldung" hidden></div>
-        <div class="inhalt">${inhalt}</div>
+        <div class="inhalt">${d && d.kennzahlen ? this._hilfeTab(this._tab) : ""}${inhalt}</div>
         <div class="tooltip" hidden></div>
         <div class="fuss">Sachliche Übersicht mit Quellen – keine Rechts-, Steuer- oder Energieberatung · v${VERSION}</div>
       </ha-card>`;
     this._verdrahten();
+  }
+
+  /* Zugeklappte Erklärung; ob offen oder zu, bleibt beim Neuzeichnen erhalten. Leere Punkte (false, "") fallen weg. */
+  _hilfe(key, titel, punkte, nachsatz = "") {
+    if (!this._hilfeOffen) {
+      this._hilfeOffen = new Set();
+      const wurzel = this.shadowRoot || this;
+      // Der Klick merkt den neuen Zustand sofort (falls gleich neu gezeichnet wird), „toggle“ gleicht danach ab.
+      wurzel.addEventListener("click", (ev) => {
+        const el = ev.target.closest?.("summary")?.parentElement;
+        if (el?.dataset?.hilfe) { if (el.open) this._hilfeOffen.delete(el.dataset.hilfe); else this._hilfeOffen.add(el.dataset.hilfe); }
+      }, true);
+      wurzel.addEventListener("toggle", (ev) => {
+        const el = ev.target;
+        if (el?.dataset?.hilfe) { if (el.open) this._hilfeOffen.add(el.dataset.hilfe); else this._hilfeOffen.delete(el.dataset.hilfe); }
+      }, true);
+    }
+    return `<details class="pebs-hilfe" data-hilfe="${key}"${this._hilfeOffen.has(key) ? " open" : ""}><summary><ha-icon icon="mdi:help-circle-outline"></ha-icon><span>${titel}</span><ha-icon class="pebs-hilfe-pfeil" icon="mdi:chevron-down"></ha-icon></summary><div class="pebs-hilfe-text"><ul>${punkte.filter(Boolean).map((p) => `<li>${p}</li>`).join("")}</ul>${nachsatz ? `<p>${nachsatz}</p>` : ""}</div></details>`;
+  }
+
+  _hilfeAllgemein() {
+    return this._hilfe("allgemein", "Wichtig zu wissen", [
+      "<b>Sachliche Übersicht mit Quellen</b> – keine Rechts-, Steuer- oder Energieberatung. Richtwerte, Tarife und Steuersätze stehen mit Stand und Quelle in der Integration.",
+      "Die Zahlen kommen von selbst aus Rechnungen, Verträgen und Bescheiden in Paperless-ngx, Synology Drive und dem Mailpostfach, dazu die Zähler aus dem Energie-Dashboard und – falls vorhanden – der neueste Finanzguru-Export („laut Konto“). „Aktualisieren“ holt Dokumente, Mails und Preise sofort.",
+      "Zählerstände aus Home Assistant zählen nur als Differenz seit der letzten Ablesung – welchen Zähler Home Assistant misst, spielt also keine Rolle.",
+      "Die Integration liest nur – Paperless, Drive und Mails, ohne Markierungen zu ändern – und speichert keine Zugangsdaten. Vorsorge-Dokumente erkennt sie nur an Titel und Überschrift, nie am Inhalt.",
+      "Jeder Hinweis hat eine Quelle und lässt sich als erledigt, ignoriert oder mit Notiz beantworten. Alle Fristen stehen auch im Kalender „peBs Strom &amp; Wasser Fristen“.",
+    ]);
+  }
+
+  _hilfeTab(tab) {
+    const titel = "So funktioniert's";
+    const texte = {
+      uebersicht: [
+        "Kacheln für Strompreis, Stromkosten und Abschlag, Wasser, Grundsteuer, laufende Hauskosten, Sparpotenzial, Autarkie, Vorsorge und die nächste Frist – antippen führt in den passenden Bereich.",
+        "„Was kostet das Haus im Monat?“, „Das Wichtigste jetzt“, die nächsten 12 Monate und die Energie- und Wasserkosten je Jahr.",
+        "Das Drucker-Symbol oben druckt die Übersicht.",
+      ],
+      strom: [
+        "Verträge mit Lieferant, Tarif, Arbeits- und Grundpreis, Bonus, Preisgarantie, Kündigungsfrist und letztem Kündigungstag; Lieferanten im Zeitverlauf und Preisstufen aus den Rechnungen.",
+        "Verbrauch und Kosten je Kalenderjahr: Rechnungen werden nach Verbrauch aufgeteilt, Lücken mit dem Preis des jeweiligen Tages geschätzt. Dazu Prognose, <b>Abschlag-Check</b> und die erwartete Schlussrechnung des alten Lieferanten.",
+        "„Fest oder dynamisch?“ rechnet deinen Stundenverbrauch mit Börsenpreisen nach; „Angebot prüfen“ vergleicht ein Angebot mit dem jetzigen Tarif.",
+        "Zählerstand und Tarif lassen sich unten von Hand eintragen oder korrigieren.",
+      ],
+      energie: [
+        "Woher der Strom kommt (Netz oder PV), Autarkie, Eigenverbrauch und was er spart, Einspeisung mit Vergütung und Ende der EEG-Förderung.",
+        "Wärmepumpe je Monat mit Arbeitszahl, Heizkosten Gas gegen Wärmepumpe je Heizperiode und der Strom der Wallbox.",
+      ],
+      wasser: [
+        "Abrechnungen, Verbrauch je Person und Tag, Preis je m³ und wofür die Rechnung bezahlt wird: Trinkwasser, Schmutzwasser, Grundgebühr, Niederschlagswasser.",
+        "Abschlag-Check, Kosten laut Konto und ein Rechner, ob sich ein Gartenwasserzähler lohnt.",
+        "Fehlende Abrechnungen nachtragen und den Wasserzähler ablesen geht unten von Hand.",
+      ],
+      abgaben: [
+        "Grundsteuer je Objekt mit Raten und Fälligkeiten – die echten Abbuchungen laut Konto gehen vor der Vorschau-Mail. Ein Objekt lässt sich eintragen, umbenennen oder einer Abbuchung zuordnen.",
+        "Erklärung und Rechner für das baden-württembergische Modell, dazu Abfall, Rundfunkbeitrag und Abbuchungen rund ums Haus.",
+      ],
+      vorsorge: [
+        "Checkliste: Testament, Vorsorgevollmacht, Patientenverfügung, Sorgerechts- und Betreuungsverfügung, digitaler Nachlass und mehr – erkannt nur an Titeln; abhaken und Notizen gehen von Hand.",
+        "Wer ohne Testament erbt, die wichtigsten Begriffe, ein <b>Erbschaftsteuer-Rechner</b> mit Freibeträgen, Versorgungsfreibetrag und Familienheim sowie Schritte und Fristen im Erbfall.",
+      ],
+      ordnung: [
+        "Paperless durchgezählt – je Jahr, Monat, Typ und Korrespondent – mit dem Ordnungsgrad.",
+        "Befunde und Vorschläge: Zugangsdaten als Dokument, volle Posteingänge, unplausible Daten, Titel wie Dateinamen, mögliche Doppel, fehlende Typen, Korrespondenten oder Tags, fast gleiche Tags. Geändert wird in Paperless nichts.",
+      ],
+      fristen: [
+        "Alle Fristen nach Datum – Kündigung, Schlussrechnung, Raten und mehr – mit ihrer Quelle; wichtige sind hervorgehoben.",
+        "Darunter der verwendete Finanzguru-Export und die gefundenen Unterlagen.",
+      ],
+    };
+    return texte[tab] ? this._hilfe(`tab:${tab}`, titel, texte[tab]) : "";
   }
 
   _verdrahten() {
@@ -1042,7 +1114,16 @@ class PebsStromWasserKarte extends HTMLElement {
       .frist-zeile.wichtig .f-datum { color: var(--akzent); font-weight: 600; } .frist-zeile ha-icon { --mdc-icon-size: 16px; color: var(--ink2); }
       .f-datum { min-width: 86px; font-variant-numeric: tabular-nums; } .f-datum small { display: block; }
       details.neu { margin: 10px 0; }
-      @media print { .tabs, .knoepfe, details.neu, form { display: none; } }
+      @media print { .tabs, .knoepfe, details.neu, form, details.pebs-hilfe { display: none; } }
+      details.pebs-hilfe { border: 1px dashed var(--divider-color); border-radius: 10px; padding: 6px 10px; margin: 8px 0; }
+      details.pebs-hilfe > summary { cursor: pointer; list-style: none; display: flex; gap: 6px; align-items: center; color: var(--akzent); font-size: 13px; font-weight: 500; margin: 0; }
+      details.pebs-hilfe > summary::-webkit-details-marker { display: none; }
+      details.pebs-hilfe > summary ha-icon { --mdc-icon-size: 18px; flex: none; }
+      details.pebs-hilfe .pebs-hilfe-pfeil { margin-left: auto; transition: transform .2s; }
+      details.pebs-hilfe[open] .pebs-hilfe-pfeil { transform: rotate(180deg); }
+      .pebs-hilfe-text { font-size: 13px; line-height: 1.45; padding-top: 6px; color: var(--primary-text-color); }
+      .pebs-hilfe-text ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+      .pebs-hilfe-text p { margin: 6px 0 0; } .pebs-hilfe-text b { font-weight: 600; }
     `;
   }
 }
