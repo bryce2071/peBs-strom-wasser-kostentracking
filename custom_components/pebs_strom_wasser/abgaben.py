@@ -40,8 +40,22 @@ HAUS_POSTEN = re.compile(r"grundsteuer|rundfunk|abfall|m[üu]ll|wasser|strom|\bg
                         r"kehr|geb[äa]ude|hausrat|wohngeb|hausgeld|heizung|w[äa]rmepumpe|wartung", re.IGNORECASE)
 
 
-def finanzguru_posten(belege: list[dict[str, Any]], heute: dt.date) -> list[dict[str, Any]]:
-    """Seltener als monatlich abgebuchte Verträge aus der Finanzguru-Vorschau (neuester Stand je Posten)."""
+def export_frisch(export: dict[str, Any] | None, heute: dt.date) -> bool:
+    """Ist ein Finanzguru-Export da und höchstens 400 Tage alt?"""
+    st = d((export or {}).get("stand"))
+    return bool(st and (heute - st).days <= 400)
+
+
+def finanzguru_posten(belege: list[dict[str, Any]], heute: dt.date,
+                      export: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Laufende Verträge aus dem Finanzguru-Export – ohne Export aus der Finanzguru-Vorschau per Mail (neuester
+    Stand je Posten). Der Export enthält alle Verträge mit den echten Abbuchungen und geht deshalb vor."""
+    if export_frisch(export, heute) and export.get("vertraege") is not None:
+        aus = []
+        for p in export["vertraege"]:
+            aus.append({**p, "gesehen": export.get("stand"), "veraltet": False,
+                        "haus": bool(HAUS_POSTEN.search(p["name"]) or HAUS_POSTEN.search(p.get("kategorie") or ""))})
+        return sorted(aus, key=lambda p: -p["jahr"])
     posten: dict[tuple[str, str, str, int], dict[str, Any]] = {}
     for b in sorted(belege, key=lambda x: x.get("datum") or ""):
         gleich: dict[tuple[str, str, str], int] = {}
@@ -62,6 +76,17 @@ def finanzguru_posten(belege: list[dict[str, Any]], heute: dt.date) -> list[dict
     return sorted(aus, key=lambda p: -p["jahr"])
 
 
+def _gs_name(name: str, kassenzeichen: str | None) -> str:
+    """Objektname aus dem Namen der Abbuchung: „Grundsteuer“ und Kassenzeichen weg, sonst das Kassenzeichen."""
+    n = re.sub(r"(?i)grundsteuer[:\s-]*", "", name or "")
+    if kassenzeichen:
+        n = n.replace(kassenzeichen, "")
+    n = re.sub(r"\s{2,}", " ", n).strip(" -/,")
+    if len(re.sub(r"[^A-Za-zÄÖÜäöüß]", "", n)) >= 4:
+        return n
+    return f"Kassenzeichen {kassenzeichen}" if kassenzeichen else "Grundsteuer (ohne Bezeichnung)"
+
+
 def _faelligkeiten(heute: dt.date, quartal: float | None, anzahl: int = 4) -> list[dict[str, Any]]:
     aus = []
     for j in (heute.year, heute.year + 1):
@@ -74,9 +99,11 @@ def _faelligkeiten(heute: dt.date, quartal: float | None, anzahl: int = 4) -> li
 
 def auswerten(belege: list[dict[str, Any]], eingaben: dict[str, Any], opt: dict[str, Any], heute_iso: str,
               strom_prognose: dict[str, Any] | None, wasser_prognose: dict[str, Any] | None,
-              einspeise_jahr: float | None, versicherungen_haus: float | None = None) -> dict[str, Any]:
+              einspeise_jahr: float | None, versicherungen_haus: float | None = None,
+              export: dict[str, Any] | None = None) -> dict[str, Any]:
     heute = d(heute_iso)
-    fg = finanzguru_posten(belege, heute)
+    fg = finanzguru_posten(belege, heute, export)
+    gs_konto = ((export or {}).get("grundsteuer") or {}) if export_frisch(export, heute) else {}
     objekte: dict[str, dict[str, Any]] = {}
 
     def objekt(name: str) -> dict[str, Any]:
@@ -85,8 +112,18 @@ def auswerten(belege: list[dict[str, Any]], eingaben: dict[str, Any], opt: dict[
 
     zuordnung = {str(h.get("abbuchung")).lower(): h.get("objekt") for h in eingaben.get("grundsteuer") or []
                  if h.get("abbuchung") and h.get("objekt")}
+    # Grundsteuer laut Konto (Finanzguru-Export): je Kassenzeichen mit den echten Raten und Jahressummen
+    for g in [g for g in gs_konto.get("objekte") or [] if g.get("aktiv")]:
+        kz = g.get("kassenzeichen")
+        name = (zuordnung.get(str(g.get("name") or "").lower()) or (zuordnung.get(kz) if kz else None)
+                or _gs_name(g.get("name") or "", kz))
+        o = objekt(name)
+        o.update({"jahresbetrag": g["jahresbetrag"], "rate": g["rate"], "rhythmus": g["rhythmus"],
+                  "abbuchung_tag": g["tag"], "kassenzeichen": kz, "zahlungen_jahre": g.get("jahre"),
+                  "abbuchung": g.get("name"), "letzte_abbuchung": g.get("letzte")})
+        o["quellen"].append("konto")
     for p in fg:
-        if "grundsteuer" not in p["name"].lower() or p["veraltet"]:
+        if "grundsteuer" not in p["name"].lower() or p["veraltet"] or gs_konto.get("objekte"):
             continue
         name = (zuordnung.get(p["name"].lower())
                 or re.sub(r"(?i)grundsteuer[:\s-]*", "", p["name"]).strip(" ?-") or "Grundsteuer (ohne Bezeichnung)")
@@ -172,9 +209,13 @@ def auswerten(belege: list[dict[str, Any]], eingaben: dict[str, Any], opt: dict[
     wohnflaeche = float(opt.get("wohnflaeche") or 0)
     return {
         "grundsteuer": {"objekte": list(objekte.values()), "summe_jahr": summe, "hebesatz": hebesatz,
-                        "faelligkeiten": faellig, "rechner": rechner},
+                        "faelligkeiten": faellig, "rechner": rechner,
+                        "erstattungen": gs_konto.get("erstattungen") or [],
+                        "erstattungen_jahre": gs_konto.get("erstattungen_jahre") or {}},
         "abfall": {"jahre": abfall_liste, "einzel": einzel, "jahr": abfall_jahr},
         "rundfunk": rundfunk, "finanzguru": fg,
+        "finanzguru_quelle": "export" if export_frisch(export, heute) and (export or {}).get("vertraege") is not None
+        else ("mail" if fg else None),
         "hauskosten": {"posten": posten, "summe_jahr": gesamt, "summe_monat": round(gesamt / 12, 2),
                        "je_m2_monat": round(gesamt / 12 / wohnflaeche, 2) if wohnflaeche else None},
     }

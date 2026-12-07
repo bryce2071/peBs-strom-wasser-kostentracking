@@ -3,7 +3,7 @@
  * Daten kommen per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.0.3";
+const VERSION = "1.1.0";
 const DOMAIN = "pebs_strom_wasser";
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
 
@@ -686,6 +686,12 @@ class PebsStromWasserKarte extends HTMLElement {
         <div class="ergebnis"></div></form>`;
     const rech = s.abrechnungen || [];
     if (rech.length) teil += `<h3>Abrechnungen</h3>${this._tabelle(["Zeitraum", "Lieferant", "kWh", "Betrag", "ct/kWh", "Ergebnis", "Dokument"], rech.slice().reverse().map((r) => [`${datum(r.von)} – ${datum(r.bis)}${r.schluss ? " (Schluss)" : ""}${r.korrigiert ? " <small>(korrigierte Fassung)</small>" : ""}`, esc(r.lieferant || ""), fmtZahl(r.kwh || 0, 0), eur(r.brutto), r.ct_effektiv ? fmtZahl(r.ct_effektiv, 2) : "–", r.ergebnis ? (r.ergebnis < 0 ? `<span class="runter">${eur(-r.ergebnis)} Guthaben</span>` : `<span class="rauf">${eur(r.ergebnis)}</span>`) : "–", (r.dokumente || []).map((x) => (x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">öffnen</a>` : esc(x.quelle || ""))).join(" ")]))}`;
+    const ko = s.konto;
+    if (ko && (ko.anbieter || []).length) {
+      teil += `<h3>Laut Konto (Finanzguru-Export)</h3>${this._tabelle(["Anbieter", "Zeitraum", "Abschlag", "Abschläge"], ko.anbieter.slice().reverse().map((a) => [`${esc(a.name)}${a.name === ko.aktuell ? ' <span class="chip">aktuell</span>' : ""}`, `${datum(a.von)} – ${datum(a.bis)}`, a.abschlag ? eur(a.abschlag) : "–", String(a.abschlaege || 0)]))}
+        ${Object.keys(ko.gezahlt || {}).length ? `<div class="klein">Gezahlt je Kalenderjahr: ${Object.entries(ko.gezahlt).map(([j, v]) => `${j}: ${eur0(v)}`).join(" · ")}</div>` : ""}
+        ${(ko.abrechnungen || []).length ? this._tabelle(["Datum", "Anbieter", "Abrechnung", "Text"], ko.abrechnungen.slice().reverse().map((a) => [datum(a.datum), esc(a.anbieter), a.betrag < 0 ? `<span class="runter">${eur(-a.betrag)} Guthaben</span>` : `<span class="rauf">${eur(a.betrag)} Nachzahlung</span>`, esc(a.text || "")])) : ""}`;
+    }
     const zs = (s.zaehler || []).slice(-14).reverse();
     teil += `<h3>Zählerstände</h3>${zs.length ? this._tabelle(["Datum", "Stand", "Zähler", "Quelle"], zs.map((z) => [datum(z.datum), `${fmtZahl(z.stand, 0)} kWh`, esc(z.nummer || z.zaehler || ""), `${esc({ paperless: "Paperless", drive: "Synology Drive", mail: "Mail", hand: "von Hand", home_assistant: z.fortgeschrieben ? `Home Assistant (seit ${datum(z.seit)} fortgeschrieben)` : "Home Assistant" }[z.quelle] || z.quelle || "")}${z.ersetzt ? ` <small>(ersetzt ${fmtZahl(z.ersetzt, 0)} aus einer älteren Fassung)</small>` : ""}${z.quelle === "hand" && z.id ? ` <a data-aktion="loeschen" data-dienst="zaehlerstand_eintragen" data-id="${esc(z.id)}">löschen</a>` : ""}`])) : ""}
       <details class="neu"><summary>Zählerstand eintragen</summary><form class="formular reihe" data-form="zaehler"><input type="hidden" name="sparte" value="strom">
@@ -763,6 +769,8 @@ class PebsStromWasserKarte extends HTMLElement {
       teil += `<h3>Einspeisung</h3>${this._tabelle(["Jahr", "kWh", "Vergütung", "Grundlage"], ej.map((j) => [String(j.jahr), fmtZahl(j.kwh, 0), eur(j.betrag), esc({ abrechnung: "Abrechnung", geschaetzt: "geschätzt", laufend: "laufendes Jahr" }[j.quelle] || j.quelle)]), true)}
         <div class="klein">${ein.kwp ? `${fmtZahl(ein.kwp, 2)} kWp · ` : ""}${ein.inbetriebnahme ? `in Betrieb seit ${datum(ein.inbetriebnahme)} · ` : ""}Ø ${ct(ein.ct_mittel)}/kWh netto${ein.eeg_ende ? ` · EEG-Vergütung bis ${datum(ein.eeg_ende)}` : ""}${ein.abschlag ? ` · monatlicher Abschlag ${eur(Math.abs(ein.abschlag))}` : ""}${ein.ust === 0 ? " · ohne Umsatzsteuer (Kleinunternehmer)" : ""}</div>`;
     }
+    const ek = ein.konto;
+    if (ek && Object.keys(ek.erhalten || {}).length) teil += `<div class="klein">Gutschriften laut Konto (Finanzguru-Export): ${Object.entries(ek.erhalten).map(([j, v]) => `${j}: ${eur(v)}`).join(" · ")}${ek.abschlag ? ` · aktueller Abschlag ${eur(ek.abschlag)} seit ${datum(ek.abschlag_seit)}` : ""}</div>`;
     if (e.kfw) teil += `<div class="hinweis"><b>Förderung:</b> ${esc(e.kfw.programm || "KfW")} – bis ${eur0(e.kfw.zuschuss_max)}; Rechnungen spätestens bis ${datum(e.kfw.frist_rechnungen)} einreichen. ${this._doks([e.kfw.dokument].filter(Boolean)).replace('<div class="quellen">', "").replace("</div>", "")}</div>`;
     if (e.paragraph14a) teil += `<div class="hinweis"><b>§ 14a EnWG:</b> Wärmepumpe als steuerbare Verbrauchseinrichtung (Modul 1) angemeldet – der Netzbetreiber darf die Leistung in Engpässen kurz begrenzen, dafür sinkt das Netzentgelt pauschal.</div>`;
     return teil;
@@ -793,6 +801,11 @@ class PebsStromWasserKarte extends HTMLElement {
       teil += `<h3>Verbrauch je Jahr</h3>${this._saeulen({ labels: js.map((j) => String(j.jahr)), kurz: (x) => fmtZahl(x, 0), lang: (x) => m3(x), reihen: [{ name: "Wasser", farbe: this._f("wasser"), werte: js.map((j) => j.m3) }], tipZusatz: (i) => `${js[i].liter_person_tag ? `<br>${js[i].liter_person_tag} l je Person und Tag` : ""}${js[i].gesamt ? `<br>${eur0(js[i].gesamt)} gesamt` : ""}` })}
         ${(w.luecken || []).length ? `<div class="klein">Ohne Abrechnung: ${w.luecken.join(", ")}.</div>` : ""}`;
     }
+    const wk = w.konto;
+    if (wk && ((wk.jahre || []).length || wk.abschlag)) {
+      teil += `<h3>Kosten laut Konto (Finanzguru-Export)</h3>${(wk.jahre || []).length ? this._tabelle(["Jahr", "Abschläge", "Abrechnung", "Kosten"], wk.jahre.slice().reverse().map((j) => [String(j.jahr), eur(j.abschlaege), j.abrechnung < 0 ? `<span class="runter">${eur(-j.abrechnung)} Guthaben</span>` : `<span class="rauf">${eur(j.abrechnung)} Nachzahlung</span>`, eur0(j.kosten)])) : ""}
+        <div class="klein">${wk.abschlag ? `Aktueller Abschlag ${eur(wk.abschlag)} im Monat seit ${datum(wk.abschlag_seit)}${wk.aktuell ? ` (${esc(wk.aktuell)})` : ""}. ` : ""}Kosten = Abschläge des Jahres plus Nachzahlung bzw. minus Guthaben aus der Abrechnung Anfang des Folgejahres. Die Kubikmeter stehen nur in der Rechnung.</div>`;
+    }
     teil += `<h3>Garten- und Poolwasser absetzen</h3><p class="klein">Wasser, das nicht in den Kanal fließt, kostet über einen geeichten Zwischenzähler keine Schmutzwassergebühr (${eur(t.schmutz_m3)}/m³).</p>
       <form class="formular" data-rechner="garten"><label>Garten + Pool (m³/Jahr)<input name="m3" inputmode="decimal" value="${w.absetzung?.m3 || 30}"></label><label>Zähler + Einbau (€)<input name="kosten" inputmode="decimal" value="150"></label><div class="ergebnis"></div></form>`;
     const rech = w.abrechnungen || [];
@@ -815,17 +828,21 @@ class PebsStromWasserKarte extends HTMLElement {
       ${a.abfall?.jahr ? this._kachel("Abfall", eur0(a.abfall.jahr), "im Jahr", "mdi:trash-can-outline") : ""}
       ${a.rundfunk ? this._kachel("Rundfunkbeitrag", eur0(a.rundfunk.jahr), `${eur(a.rundfunk.betrag)} ${esc(a.rundfunk.rhythmus)}`, "mdi:radio") : ""}</section>`;
     teil += this._hinweise("abgaben");
-    teil += `<h3>Grundsteuer je Objekt</h3>${(g.objekte || []).length ? (g.objekte || []).map((o) => `<div class="karte"><b>${esc(o.name)}</b> <span class="chip">${esc((o.quellen || []).map((q) => ({ abbuchung: "Abbuchung", bescheid: "Bescheid", hand: "von Hand" }[q] || q)).join(", "))}</span>
+    teil += `<h3>Grundsteuer je Objekt</h3>${(g.objekte || []).length ? (g.objekte || []).map((o) => `<div class="karte"><b>${esc(o.name)}</b> <span class="chip">${esc((o.quellen || []).map((q) => ({ abbuchung: "Abbuchung", bescheid: "Bescheid", hand: "von Hand", konto: "Konto" }[q] || q)).join(", "))}</span>
         <table class="fakten"><tr><th>Jahresbetrag</th><td>${eur(o.jahresbetrag)}${o.quartal ? ` (${eur(o.quartal)} je Rate)` : ""}${o.eigener_anteil ? ` · Ihr Anteil ${eur(o.eigener_anteil)}` : ""}</td></tr>
         ${o.flaeche ? `<tr><th>Fläche</th><td>${fmtZahl(o.flaeche, 0)} m²</td></tr>` : ""}${o.bodenrichtwert ? `<tr><th>Bodenrichtwert</th><td>${eur(o.bodenrichtwert)}/m²</td></tr>` : ""}
         ${o.bodenrichtwert_impliziert ? `<tr><th>Rechnerischer Bodenrichtwert</th><td>${eur(o.bodenrichtwert_impliziert)}/m² <small>(aus Betrag und Fläche – mit BORIS-BW vergleichen)</small></td></tr>` : ""}
-        ${o.nachgerechnet ? `<tr><th>Nachgerechnet</th><td>${eur(o.nachgerechnet.jahr)}</td></tr>` : ""}${o.abbuchung_tag ? `<tr><th>Abbuchung</th><td>${esc(o.rhythmus)} am ${esc(o.abbuchung_tag)}</td></tr>` : ""}</table>${this._doks(o.dokumente)}</div>`).join("") : `<div class="leer klein">Noch keine Grundsteuer gefunden.</div>`}
+        ${o.nachgerechnet ? `<tr><th>Nachgerechnet</th><td>${eur(o.nachgerechnet.jahr)}</td></tr>` : ""}${o.abbuchung_tag ? `<tr><th>Abbuchung</th><td>${esc(o.rhythmus)} am ${esc(o.abbuchung_tag)}${o.abbuchung ? ` <small>(„${esc(o.abbuchung)}“)</small>` : ""}</td></tr>` : ""}
+        ${o.kassenzeichen ? `<tr><th>Kassenzeichen</th><td>${esc(o.kassenzeichen)}</td></tr>` : ""}
+        ${o.zahlungen_jahre && Object.keys(o.zahlungen_jahre).length ? `<tr><th>Gezahlt laut Konto</th><td>${Object.entries(o.zahlungen_jahre).map(([j, v]) => `${j}: ${eur(v)}`).join(" · ")}</td></tr>` : ""}</table>${this._doks(o.dokumente)}</div>`).join("") : `<div class="leer klein">Noch keine Grundsteuer gefunden.</div>`}
       <details class="neu"><summary>Objekt eintragen, umbenennen oder einer Abbuchung zuordnen</summary><form class="formular" data-form="grundsteuer">
         <label>Objekt (z. B. Straße Nr.)<input name="objekt"></label><label>Name der Abbuchung (Finanzguru)<input name="abbuchung" list="abbuchungen"></label>
-        <datalist id="abbuchungen">${(a.finanzguru || []).filter((p) => /grundsteuer/i.test(p.name)).map((p) => `<option value="${esc(p.name)}">`).join("")}</datalist>
+        <datalist id="abbuchungen">${[...new Set([...(g.objekte || []).flatMap((o) => [o.abbuchung, o.kassenzeichen]), ...(a.finanzguru || []).filter((p) => /grundsteuer/i.test(p.name)).map((p) => p.name)].filter(Boolean))].map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
         <label>Jahresbetrag (€)<input name="jahresbetrag" inputmode="decimal"></label><label>Fläche (m²)<input name="flaeche" inputmode="decimal"></label><label>Bodenrichtwert (€/m²)<input name="bodenrichtwert" inputmode="decimal"></label>
         <label>Hebesatz (%)<input name="hebesatz" inputmode="decimal"></label><label>Eigener Anteil (z. B. 0,25)<input name="anteil" inputmode="decimal"></label>
         <div class="knoepfe"><button class="knopf" type="submit">Speichern</button></div></form></details>`;
+    const erst = g.erstattungen || [];
+    if (erst.length) teil += `<h3>Erstattungen laut Konto</h3>${this._tabelle(["Datum", "Von", "Betrag", "Verwendungszweck"], erst.slice().reverse().map((e) => [datum(e.datum), esc(e.von || ""), eur(e.betrag), esc(e.zweck || "")]))}<div class="klein">Je Jahr: ${Object.entries(g.erstattungen_jahre || {}).map(([j, v]) => `${j}: ${eur(v)}`).join(" · ")}. Trägt jemand dauerhaft einen Teil, oben beim Objekt den eigenen Anteil eintragen.</div>`;
     teil += `<h3>So wird die Grundsteuer in Baden-Württemberg berechnet</h3><div class="schritte">${(d.texte?.grundsteuer_schritte || []).map((s) => `<div class="schritt"><b>${esc(s.titel)}</b><p>${esc(s.text)}</p></div>`).join("")}</div>`;
     const r = g.rechner || {};
     teil += `<h3>Grundsteuer-Rechner</h3><form class="formular" data-rechner="grundsteuer">
@@ -837,7 +854,7 @@ class PebsStromWasserKarte extends HTMLElement {
       <h3>Darauf achten</h3><ul class="tipps">${(d.texte?.grundsteuer_tipps || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
       ${this._quellen(["fa_bw_grundsteuer", "bfh_bw", "hebesaetze", "grstg_28"].map((q) => d.quellen?.[q]).filter(Boolean))}`;
     const fg = (a.finanzguru || []).filter((p) => !p.veraltet && p.haus);
-    if (fg.length) teil += `<h3>Abbuchungen rund ums Haus (Finanzguru)</h3>${this._tabelle(["Posten", "Rhythmus", "fällig", "Betrag", "im Jahr"], fg.map((p) => [esc(p.name), esc(p.rhythmus), esc(p.tag), eur(p.betrag), eur0(p.jahr)]))}<div class="klein">Aus den monatlichen Vorschau-Mails von Finanzguru (zuletzt ${datum(fg[0]?.gesehen)}).</div>`;
+    if (fg.length) teil += `<h3>Abbuchungen rund ums Haus (Finanzguru)</h3>${this._tabelle(["Posten", "Rhythmus", "fällig", "Betrag", "im Jahr"], fg.map((p) => [esc(p.name), esc(p.rhythmus), esc(p.tag), eur(p.betrag), eur0(p.jahr)]))}<div class="klein">${a.finanzguru_quelle === "export" ? `Aus dem Finanzguru-Export vom ${datum(fg[0]?.gesehen)} – die zuletzt abgebuchten Beträge.` : `Aus den monatlichen Vorschau-Mails von Finanzguru (zuletzt ${datum(fg[0]?.gesehen)}).`}</div>`;
     const abf = a.abfall?.jahre || [];
     if (abf.length) teil += `<h3>Abfallgebühren</h3>${this._tabelle(["Jahr", "Abrechnung", "Vorauszahlung"], abf.map((j) => [String(j.jahr), eur(j.betrag), eur(j.vorauszahlung)]))}`;
     return teil;
@@ -919,6 +936,7 @@ class PebsStromWasserKarte extends HTMLElement {
       <div><ha-icon icon="${BEREICH_ICON[f.bereich] || "mdi:calendar"}"></ha-icon> <b>${esc(f.titel)}</b>${f.text ? `<div class="klein">${esc(f.text)}</div>` : ""}</div></div>`).join("") || `<div class="leer klein">Keine Fristen.</div>`}</div>
       <div class="klein">Alle Fristen stehen auch im Kalender „peBs Strom &amp; Wasser Fristen“.</div>`;
     const docs = d.dokumente || [];
+    if (d.finanzguru) teil += `<div class="klein">Finanzguru-Export: ${esc(d.finanzguru.datei || "")} vom ${datum(d.finanzguru.stand)} · ${d.finanzguru.buchungen || 0} Buchungen aus ${(d.finanzguru.konten || []).length} Konten – Grundsteuer, Rundfunk, Wasser, Strom und Einspeisung laut Konto.</div>`;
     if (docs.length) teil += `<h3>Gefundene Unterlagen (${docs.length})</h3>${this._tabelle(["Dokument", "Datum", "Art", "Quelle"], docs.slice(0, 80).map((x) => [x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.titel || x.id)}</a>` : esc(x.titel || x.id), datum(x.datum), esc((x.arten || []).join(", ")), esc(x.quelle)]))}`;
     return teil;
   }

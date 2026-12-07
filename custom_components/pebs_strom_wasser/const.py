@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_strom_wasser"
 NAME = "peBs Strom & Wasser"
-VERSION = "1.0.3"
+VERSION = "1.1.0"
 REPO = "https://github.com/bryce2071/peBs-strom-wasser-kostentracking"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -16,6 +16,8 @@ SIGNAL_NEU = f"{DOMAIN}_neu"
 SPEICHER_VERSION = 1
 # Ändert sich das Auslesen, werden alle Dokumente und Mails neu gelesen
 LESER_VERSION = 1
+# Auswertung des Finanzguru-Exports – erhöhen, wenn sich das Ergebnis ändert (dann wird er neu gelesen)
+FINANZGURU_VERSION = 1
 START_VERZOEGERUNG_S = 120
 
 # Einstellungen – Haushalt

@@ -31,6 +31,13 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
 - **Grundsteuer & Abgaben:** Objekte aus Bescheiden, Finanzguru-Vorschau-Mails und eigenen Angaben, Raten und
   Fälligkeiten, Erklärung und Rechner für das baden-württembergische Modell, Abfall, Rundfunkbeitrag und die
   laufenden **Hauskosten** im Monat.
+- **Laut Konto (Finanzguru-Export):** Liegt in Synology Drive ein Export von Finanzguru PLUS („Buchungen
+  exportieren“, Datei `JJJJMMTT-Export-Alle_Buchungen.xlsx`), sucht die Integration den Ordner selbst (Ordnername mit
+  „finanzguru“ oder ein Export darin, wöchentlich neu) und liest bei jedem Abruf den neuesten Export. Daraus:
+  Grundsteuer je Kassenzeichen mit den echten Raten und Jahressummen (geht vor der Vorschau-Mail) und Erstattungen
+  von Dritten, Rundfunkbeitrag, Wasserkosten je Abrechnungsjahr (Abschläge plus Nachzahlung bzw. minus Guthaben),
+  Stromanbieter mit Abschlägen und Abrechnungen samt Hinweis auf einen neuen Anbieter ohne erfassten Vertrag,
+  Einspeise-Gutschriften je Jahr.
 - **Erbe & Vorsorge:** Checkliste (Testament, Vorsorgevollmacht, Patientenverfügung, Sorgerechtsverfügung,
   Betreuungsverfügung, digitaler Nachlass …), erkannt nur an Titeln und Überschriften; gesetzliche Erbfolge,
   Begriffe, Schritte und Fristen im Erbfall, **Erbschaftsteuer-Rechner** mit Freibeträgen, Versorgungsfreibetrag,
@@ -82,7 +89,9 @@ Objekt zuordnen), `hinweis_beantworten`, `checkliste_setzen`, `probelauf` (Text 
 Alles bleibt in Home Assistant (`.storage/pebs_strom_wasser.*`). Gespeichert werden die ausgelesenen Fakten, nicht
 die Dokumenttexte. Paperless, WebDAV und IMAP werden nur gelesen (Mails mit `BODY.PEEK`); die Integration speichert
 keine Zugangsdaten, sondern nutzt die vorhandenen Integrationen. Vorsorgedokumente werden nur an Titel und
-Überschrift erkannt, ihr Inhalt wird nicht ausgewertet. Das Repository enthält nur erfundene Beispieldaten.
+Überschrift erkannt, ihr Inhalt wird nicht ausgewertet. Vom Finanzguru-Export wird nur die Auswertung gespeichert
+(Summen, Raten, Anbieter), keine einzelnen Buchungen; IBANs und Kontonummern werden gar nicht erst gelesen. Das
+Repository enthält nur erfundene Beispieldaten.
 
 ## Lizenz
 

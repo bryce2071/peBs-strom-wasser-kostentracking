@@ -30,6 +30,62 @@ def _id(*teile: Any) -> str:
     return "_".join(re.sub(r"[^a-z0-9]+", "", str(t).lower()) for t in teile if t not in (None, ""))
 
 
+_ALLGEMEIN = {"stadtwerke", "gemeindewerke", "energie", "energy", "strom", "gmbh", "versorgung", "werke", "kommunal",
+              "service", "deutschland", "kunden", "partner"}
+
+
+def _woerter(name: str | None) -> set[str]:
+    return {w for w in re.findall(r"[a-zäöüß]{4,}", str(name or "").lower()) if w not in _ALLGEMEIN}
+
+
+def konto_hinweise(strom: dict[str, Any], wasser: dict[str, Any], abgaben: dict[str, Any],
+                   export: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Hinweise aus dem Finanzguru-Export: neuer Stromanbieter, Erstattungen der Grundsteuer, Wasserkosten für
+    Jahre ohne Abrechnung."""
+    if not export:
+        return []
+    h: list[dict[str, Any]] = []
+    versorger = export.get("versorger") or {}
+    k = versorger.get("strom") or {}
+    akt = k.get("aktuell")
+    if akt:
+        bekannt = set()
+        for v in [strom.get("aktuell") or {}, *(strom.get("vertraege") or [])]:
+            bekannt |= _woerter(v.get("lieferant"))
+        if not (_woerter(akt) & bekannt):
+            a = next((x for x in k.get("anbieter") or [] if x["name"] == akt), {})
+            betrag = f" ({_eur(a['abschlag'])} Abschlag)" if a.get("abschlag") else ""
+            h.append({"id": _id("konto", "strom", "neu", akt), "bereich": "strom",
+                      "titel": f"Neuer Stromanbieter laut Konto: {akt}",
+                      "text": f"Seit {_de(a.get('von'))} bucht {akt} ab{betrag}. Ein Vertrag dazu ist noch nicht "
+                              "erfasst – die Vertragsbestätigung in Paperless oder Synology Drive ablegen oder unter "
+                              "„Tarif von Hand eintragen“ erfassen, damit Kosten und Prognose stimmen.",
+                      "schwere": "mittel"})
+    g = abgaben.get("grundsteuer") or {}
+    erst = g.get("erstattungen_jahre") or {}
+    if erst:
+        j = max(erst)
+        von = sorted({e["von"] for e in g.get("erstattungen") or [] if str(e.get("datum", ""))[:4] == j and e.get("von")})
+        h.append({"id": _id("konto", "grundsteuer", "erstattung", j), "bereich": "abgaben",
+                  "titel": "Grundsteuer wird erstattet",
+                  "text": f"Laut Konto kamen {j} insgesamt {_eur(erst[j])} für die Grundsteuer zurück"
+                          + (f" (von {', '.join(von)})" if von else "") + ". Trägt jemand dauerhaft einen Teil, "
+                          "beim Objekt den eigenen Anteil eintragen – dann stimmen die Hauskosten.",
+                  "schwere": "info"})
+    wk = versorger.get("wasser") or {}
+    luecken = set(wasser.get("luecken") or [])
+    treffer = [j for j in wk.get("jahre") or [] if j["jahr"] in luecken]
+    if treffer:
+        h.append({"id": _id("konto", "wasser", *[j["jahr"] for j in treffer]), "bereich": "wasser",
+                  "titel": "Wasserkosten laut Konto",
+                  "text": "Für Jahre ohne Abrechnung zeigt das Konto die Kosten: "
+                          + ", ".join(f"{j['jahr']} rund {_eur(j['kosten'])}" for j in treffer)
+                          + " (Abschläge plus Nachzahlung bzw. minus Guthaben). Für den Verbrauch je Person fehlen nur "
+                          "die Kubikmeter aus der Rechnung.",
+                  "schwere": "info"})
+    return h
+
+
 def hinweise(strom: dict[str, Any], energie: dict[str, Any], wasser: dict[str, Any], abgaben: dict[str, Any],
              vorsorge: dict[str, Any], ordnung: dict[str, Any] | None, dynamisch: dict[str, Any] | None,
              heute_iso: str, opt: dict[str, Any], preis_helfer: float | None) -> list[dict[str, Any]]:

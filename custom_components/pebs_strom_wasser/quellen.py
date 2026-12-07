@@ -24,6 +24,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from . import finanzguru
 from .const import (
     DRIVE_ENDUNGEN,
     DRIVE_MAX_DATEIEN,
@@ -315,7 +316,8 @@ async def webdav_ordner_finden(hass: HomeAssistant, zugang: dict[str, Any], max_
     return gefunden[:12]
 
 
-async def webdav_text(hass: HomeAssistant, zugang: dict[str, Any], pfad: str) -> str:
+async def webdav_datei(hass: HomeAssistant, zugang: dict[str, Any], pfad: str) -> bytes:
+    """Inhalt einer Datei aus Synology Drive (WebDAV)."""
     import aiohttp  # noqa: PLC0415
 
     session = async_get_clientsession(hass, verify_ssl=zugang["ssl"])
@@ -325,7 +327,87 @@ async def webdav_text(hass: HomeAssistant, zugang: dict[str, Any], pfad: str) ->
         async with session.get(url, auth=aiohttp.BasicAuth(zugang["user"], zugang["pw"])) as antwort:
             if antwort.status >= 400:
                 raise QuellenFehler(f"WebDAV: {pfad} nicht lesbar ({antwort.status}).")
-            daten = await antwort.read()
+            return await antwort.read()
+
+
+async def _propfind(hass: HomeAssistant, zugang: dict[str, Any], pfad: str) -> list[dict[str, Any]] | None:
+    """Einträge eines Ordners (Tiefe 1); None, wenn der Ordner nicht lesbar ist."""
+    import aiohttp  # noqa: PLC0415
+
+    session = async_get_clientsession(hass, verify_ssl=zugang["ssl"])
+    basis = urlsplit(zugang["url"])
+    koerper = ('<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getetag/>'
+               '<d:getlastmodified/><d:getcontentlength/></d:prop></d:propfind>')
+    url = f"{basis.scheme}://{basis.netloc}{quote(pfad.rstrip('/') + '/')}"
+    try:
+        async with asyncio.timeout(ZEITLIMIT_S):
+            async with session.request("PROPFIND", url, auth=aiohttp.BasicAuth(zugang["user"], zugang["pw"]),
+                                       data=koerper, headers={"Depth": "1", "Content-Type": "application/xml"}) as a:
+                if a.status in (401, 403):
+                    raise QuellenFehler("WebDAV lehnt den Zugang ab – Benutzer/Passwort der WebDAV-Integration prüfen.")
+                if a.status >= 400:
+                    return None
+                text = await a.text()
+    except (TimeoutError, aiohttp.ClientError):
+        return None
+    return [e for e in _propfind_lesen(text) if e["pfad"].rstrip("/") != pfad.rstrip("/")]
+
+
+# Freigaben, in denen kein Finanzguru-Export liegt (spart Abfragen bei der Suche)
+_FG_AUSLASSEN = re.compile(r"^(?:docker|_?backup|#recycle|@.*|\..*|immich|photos?|video|music|web|web_packages|"
+                           r"surveillance|homes|activebackupforbusiness|netbackup|usbshare\d*)$", re.IGNORECASE)
+
+
+async def webdav_finanzguru_suchen(hass: HomeAssistant, zugang: dict[str, Any], max_abfragen: int = 250
+                                   ) -> list[str]:
+    """Ordner mit Finanzguru-Exporten suchen: Ordnername mit „finanzguru“ oder ein Export liegt darin.
+
+    Gesucht wird in den Freigaben (Team-Ordner) und in „Meine Dateien“ von Synology Drive, bis vier Ebenen tief.
+    """
+    wurzel = urlsplit(zugang["url"]).path.rstrip("/")
+    gefunden: list[str] = []
+    gesehen: set[str] = set()
+    offen = [(wurzel + s, 0) for s in ("", "/home/Drive")]
+    abfragen = 0
+    while offen and abfragen < max_abfragen and len(gefunden) < 5:
+        pfad, tiefe = offen.pop(0)
+        if pfad in gesehen:
+            continue
+        gesehen.add(pfad)
+        abfragen += 1
+        eintraege = await _propfind(hass, zugang, pfad)
+        if not eintraege:
+            continue
+        kurz = pfad[len(wurzel):] if wurzel and pfad.startswith(wurzel) else pfad
+        if any(not e["ordner"] and finanzguru.ist_export(e["pfad"]) for e in eintraege):
+            gefunden.append(kurz or "/")
+            continue
+        for e in eintraege:
+            kind = e["pfad"].rstrip("/")
+            name = kind.rsplit("/", 1)[-1]
+            if not e["ordner"] or kind in gesehen or _FG_AUSLASSEN.match(name):
+                continue
+            if re.search(r"finanzguru", name, re.IGNORECASE):
+                offen.insert(0, (kind, tiefe + 1))  # zuerst hineinschauen
+            elif tiefe + 1 <= 3:
+                offen.append((kind, tiefe + 1))
+    return gefunden
+
+
+async def webdav_exporte(hass: HomeAssistant, zugang: dict[str, Any], ordner: list[str]) -> list[dict[str, Any]]:
+    """Finanzguru-Exporte direkt in den Ordnern (ohne Unterordner)."""
+    wurzel = urlsplit(zugang["url"]).path.rstrip("/")
+    aus: list[dict[str, Any]] = []
+    for o in ordner:
+        pfad = o if wurzel and o.startswith(wurzel) else wurzel + ("/" + o.strip("/") if o.strip("/") else "")
+        for e in await _propfind(hass, zugang, pfad) or []:
+            if not e["ordner"] and finanzguru.ist_export(e["pfad"]):
+                aus.append(e)
+    return aus
+
+
+async def webdav_text(hass: HomeAssistant, zugang: dict[str, Any], pfad: str) -> str:
+    daten = await webdav_datei(hass, zugang, pfad)
     if pfad.lower().endswith(".txt"):
         return daten.decode("utf-8", errors="replace")
     return await hass.async_add_executor_job(pdf_text, daten)

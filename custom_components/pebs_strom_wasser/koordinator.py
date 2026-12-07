@@ -19,7 +19,7 @@ from homeassistant.helpers.event import async_call_later, async_track_time_inter
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import auslesen, gesamt, markt, quellen
+from . import auslesen, finanzguru, gesamt, markt, quellen
 from .const import (
     CONF_BEZUG,
     CONF_BODENRICHTWERT,
@@ -49,6 +49,7 @@ from .const import (
     CONF_WP_STROM,
     CONF_WP_WAERME,
     DOMAIN,
+    FINANZGURU_VERSION,
     LESER_VERSION,
     NAME,
     REPO,
@@ -75,6 +76,8 @@ LEER: dict[str, Any] = {
     "verlauf": {},
     "drive_gefunden": {},
     "preis_sync": None,
+    "finanzguru": None,  # Auswertung des neuesten Finanzguru-Exports (ohne einzelne Buchungen)
+    "finanzguru_ordner": {},
 }
 HISTORIE_MAX = 300
 WP_WAERME = re.compile(r"(produced|erzeugt)", re.I)
@@ -332,6 +335,7 @@ class Uebersicht:
     async def _holen(self, meldungen: list[str]) -> None:
         await self._paperless(meldungen)
         await self._drive(meldungen)
+        await self._finanzguru(meldungen)
         await self._mails(meldungen)
         await self._inventar(meldungen)
         await self._spot(meldungen)
@@ -439,6 +443,50 @@ class Uebersicht:
                                                            if k.startswith("drive:") and b.get("relevant")),
                                            "ohne_text": sum(1 for k, b in belege.items() if k.startswith("drive:")
                                                             and (b.get("meta") or {}).get("hinweis"))}
+
+    async def _finanzguru(self, meldungen: list[str]) -> None:
+        """Neuesten Finanzguru-Export aus Synology Drive lesen (nur, wenn er neu ist oder sich geändert hat)."""
+        zugang = quellen.webdav_zugang(self.hass, self.opt.get(CONF_WEBDAV))
+        if not zugang:
+            self.status["quellen"]["finanzguru"] = {"zustand": "nicht eingerichtet"}
+            return
+        gemerkt = self.daten.get("finanzguru_ordner") or {}
+        ordner = list(gemerkt.get("ordner") or [])
+        if not ordner or not gemerkt.get("zeit") or gemerkt["zeit"] < (dt_util.now() - dt.timedelta(days=7)).isoformat():
+            try:
+                ordner = await quellen.webdav_finanzguru_suchen(self.hass, zugang) or ordner
+            except Exception as err:  # noqa: BLE001 – Suche ist ein Komfort, kein Muss
+                meldungen.append(f"Finanzguru-Export: Suche fehlgeschlagen ({err})")
+            self.daten["finanzguru_ordner"] = {"zeit": dt_util.now().isoformat(timespec="seconds"), "ordner": ordner}
+        if not ordner:
+            self.status["quellen"]["finanzguru"] = {"zustand": "kein Export gefunden"}
+            return
+        try:
+            datei = finanzguru.neuester(await quellen.webdav_exporte(self.hass, zugang, ordner))
+        except (quellen.QuellenFehler, TimeoutError, OSError) as err:
+            meldungen.append(f"Finanzguru-Export: {err}")
+            self.status["quellen"]["finanzguru"] = {"zustand": "fehler", "text": str(err)}
+            return
+        if not datei:
+            self.daten["finanzguru_ordner"] = {}  # beim nächsten Abruf neu suchen
+            self.status["quellen"]["finanzguru"] = {"zustand": "kein Export gefunden", "ordner": ordner}
+            return
+        stand = datei.get("etag") or datei.get("geaendert")
+        alt = self.daten.get("finanzguru") or {}
+        if not (alt.get("pfad") == datei["pfad"] and alt.get("geaendert") == stand
+                and alt.get("leser") == FINANZGURU_VERSION):
+            try:
+                inhalt = await quellen.webdav_datei(self.hass, zugang, datei["pfad"])
+                erg = await self.hass.async_add_executor_job(_finanzguru_lesen, inhalt, datei["pfad"])
+            except (quellen.QuellenFehler, finanzguru.ExportFehler, TimeoutError, OSError) as err:
+                meldungen.append(f"Finanzguru-Export: {err}")
+                self.status["quellen"]["finanzguru"] = {"zustand": "fehler", "text": str(err)}
+                return
+            self.daten["finanzguru"] = alt = {"pfad": datei["pfad"], "geaendert": stand, "leser": FINANZGURU_VERSION,
+                                              **erg}
+        self.status["quellen"]["finanzguru"] = {"zustand": "ok", "datei": datei["pfad"].rsplit("/", 1)[-1],
+                                                "ordner": ordner, "stand": alt.get("stand"),
+                                                "buchungen": alt.get("anzahl"), "konten": len(alt.get("konten") or [])}
 
     async def _mails(self, meldungen: list[str]) -> None:
         zugang = quellen.imap_zugang(self.hass, self.opt.get(CONF_IMAP))
@@ -587,6 +635,15 @@ class Uebersicht:
         beleg = await self.hass.async_add_executor_job(
             auslesen.beleg_lesen, {"id": "probe", "titel": titel, "datum": self._heute(), "text": text})
         return {"beleg": beleg, "relevant": auslesen.relevant(beleg)}
+
+
+def _finanzguru_lesen(inhalt: bytes, pfad: str) -> dict[str, Any]:
+    """Export lesen und auswerten (im Executor). Gespeichert wird nur die Auswertung, keine einzelnen Buchungen."""
+    buchungen = finanzguru.lesen(inhalt)["buchungen"]
+    erg = finanzguru.fuer_strom_wasser(buchungen, finanzguru.stand(buchungen, pfad))
+    for k in erg["konten"]:
+        k.pop("kontostand", None)
+    return erg
 
 
 def _leer() -> dict[str, Any]:

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from . import abgaben, auswertung, energie, markt, ordnung, statistik, strom, vorsorge, wasser, wissen
+from .hilfen import d
 
 
 def belege_aus(daten: dict[str, Any]) -> list[dict[str, Any]]:
@@ -40,14 +41,22 @@ def berechnen(k: dict[str, Any], daten: dict[str, Any], ha: dict[str, Any], spot
         if j.get("betrag") and j.get("quelle") in ("abrechnung", "geschaetzt"):
             ein_jahr = j["betrag"]
             break
+    export = daten.get("finanzguru") or None
     ab = abgaben.auswerten(belege, e, opt, heute, s.get("prognose"), w.get("prognose"), ein_jahr,
-                           k.get("versicherungen_haus"))
+                           k.get("versicherungen_haus"), export)
+    versorger = ((export or {}).get("versorger") or {}) if abgaben.export_frisch(export, d(heute)) else {}
+    s["konto"] = versorger.get("strom")
+    s["konto_gas"] = versorger.get("gas")
+    w["konto"] = versorger.get("wasser")
+    en.setdefault("einspeisung", {})["konto"] = versorger.get("einspeisung")
     v = vorsorge.auswerten(belege, e, opt, k.get("krypto"))
     o = ordnung.analysieren(daten["inventar"], heute) if daten.get("inventar") else None
     akt = s.get("aktuell") or {}
     dyn = markt.simulieren(ha.get("stunden_bezug") or {}, spot, opt["dyn_aufschlag"], opt["dyn_grundpreis"],
                            akt.get("ap_ct_brutto"), akt.get("gp_monat_brutto"), k.get("tz"))
     hs = auswertung.hinweise(s, en, w, ab, v, o, dyn, heute, opt, k.get("preis_helfer"))
+    if versorger or ab["grundsteuer"].get("erstattungen"):
+        hs += auswertung.konto_hinweise(s, w, ab, export)
     auswertung.antworten_anwenden(hs, daten.get("antworten") or {})
     fr = auswertung.fristen(s, en, w, ab, heute)
     kz = auswertung.kennzahlen(s, en, w, ab, v, o, hs, fr, heute)
@@ -57,6 +66,9 @@ def berechnen(k: dict[str, Any], daten: dict[str, Any], ha: dict[str, Any], spot
     return {
         "version": version, "stand": stand, "heute": heute,
         "kennzahlen": kz, "hinweise": hs, "fristen": fr, "strom": s, "energie": en, "wasser": w, "abgaben": ab,
+        "finanzguru": {"stand": export.get("stand"), "datei": str(export.get("pfad") or "").rsplit("/", 1)[-1],
+                       "buchungen": export.get("anzahl"), "konten": [x.get("name") for x in export.get("konten") or []]}
+        if export else None,
         "vorsorge": v, "ordnung": o, "dynamisch": dyn, "dokumente": dokumente[:200],
         "eingaben": {x: e.get(x) for x in ("tarife", "zaehler", "abrechnungen", "grundsteuer")},
         "quellen_ha": ha.get("quellen"), "tabellen": wissen.tabellen_fuer_karte(),
