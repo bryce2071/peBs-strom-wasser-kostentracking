@@ -3,7 +3,7 @@
  * Daten kommen per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.7.0";
+const VERSION = "1.8.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
@@ -822,23 +822,27 @@ PebsMarkieren.NICHT_MARKIERBAR = "button, label, select, option, [role=tab], [ro
 // Familienaufgaben fehlt der Knopf). „Claude fragen“ schickt eine Frage samt Text des Eintrags an den peBs Assistenten
 // (Dienst frage); dieselbe Claude-Aufgabe, die dort die Dokumente auswertet, beantwortet sie. Frage, Stand und Antwort
 // stehen danach unter dem Eintrag (Websocket pebs_assistent/fragen) – die Antwort wieder mit Kopieren, Teilen, Als
-// Aufgabe. Angelegte Aufgaben merkt sich peBs Familienaufgaben (ab 1.13.0, Feld „verweis“ = Schlüssel des Eintrags):
-// „Als Aufgabe angelegt: …“ mit Link steht dann auf jedem Gerät (bei älteren Fassungen nur auf diesem Gerät).
-// Karte: PebsWeitergeben.knoepfe(this, { id, titel, text, quelle, tags, aufgabe, notiz, kopieren, betreff, fragen }[,
-// { klasse, kompakt }]) gibt die Leiste als HTML zurück – id = fester Schlüssel des Eintrags (sonst der Titel), quelle =
-// Name der Integration, aufgabe = Titel der Aufgabe (sonst titel), notiz = Notiz der Aufgabe (sonst Titel, Text und
-// Herkunft), kopieren = nur dieser Text beim Kopieren, fragen: false = ohne „Claude fragen“ (z. B. wo die Karte eigene
+// Aufgabe. Angelegte Aufgaben merkt sich peBs Familienaufgaben (ab 1.13.0, Feld „verweis“ = Schlüssel des Eintrags,
+// Dienst verweise): Unter dem Eintrag steht dann auf jedem Gerät „Als Aufgabe angelegt: …“ mit Link, erledigte mit
+// „erledigt“, gelöschte nicht mehr (bei älteren Fassungen nur auf dem Gerät, das sie angelegt hat).
+// Karte: PebsWeitergeben.knoepfe(this, { id, titel, text, quelle, tags, aufgabe, notiz, kopieren, betreff, frist,
+// geplant, fragen, dom }[, { klasse, kompakt }]) gibt die Leiste als HTML zurück – id = fester Schlüssel des Eintrags
+// (sonst der Titel), quelle = Name der Integration, aufgabe = Titel der Aufgabe (sonst titel), notiz = Notiz der Aufgabe
+// (sonst Titel, Text und Herkunft), kopieren = nur dieser Text beim Kopieren, frist bzw. geplant = Frist bzw. Termin der
+// Aufgabe (JJJJ-MM-TT; vergangene Daten bleiben leer), fragen: false = ohne „Claude fragen“ (z. B. wo die Karte eigene
 // Rückfragen hat), dom: true bzw. ein CSS-Selektor = den Text erst beim Tippen aus dem umgebenden Bereich lesen (was
 // dort zu sehen ist, ohne Knöpfe und Eingabefelder) – für Abschnitte, deren Text sich schwer zusammensetzen lässt.
 // Klicks und Eingaben fängt der Baustein selbst an this.shadowRoot ab, in der Erfassungsphase – so klappt ein
 // umgebender Klick-Bereich nichts auf oder zu. PebsWeitergeben.text(...teile) setzt Zeilen ohne leere Teile zusammen.
-// Optional frist bzw. geplant (JJJJ-MM-TT): Frist bzw. Termin der Aufgabe (ab peBs Familienaufgaben 1.13.0).
 class PebsWeitergeben {
   static knoepfe(karte, e, opt = {}) {
     if (!karte || !e || !(e.titel || e.text)) return "";
     const k = PebsWeitergeben.schluessel(e);
     PebsWeitergeben.ablegen(karte, k, e);
     PebsWeitergeben.binden(karte);
+    if (!PebsWeitergeben.karten) PebsWeitergeben.karten = new Set();
+    PebsWeitergeben.karten.add(karte);
+    PebsWeitergeben.verweiseLaden(karte);
     const esc = PebsWeitergeben.esc;
     const knopf = (art, icon, text, hinweis) => `<button type="button" class="pebs-wg-knopf" data-pebs-wg="${art}" data-pebs-wg-k="${k}" title="${esc(hinweis)}"><ha-icon icon="${icon}"></ha-icon><span>${text}</span></button>`;
     const fragen = PebsWeitergeben.fragenDa(karte, e);
@@ -894,9 +898,6 @@ class PebsWeitergeben {
         /* ohne eigenen Stil */
       }
     }
-    if (!PebsWeitergeben.karten) PebsWeitergeben.karten = new Set();
-    PebsWeitergeben.karten.add(karte);
-    PebsWeitergeben.verweiseLaden(karte);
     if (w.__pebsWgAn) return;
     w.__pebsWgAn = true;
     w.addEventListener("click", (ev) => {
@@ -916,12 +917,50 @@ class PebsWeitergeben {
       ev.stopPropagation();
       const f = karte.__pebsWgFrage;
       if (f) f[el.dataset.pebsWgFeld] = el.value;
+      PebsWeitergeben.schreibmarke(karte, el);
     };
     w.addEventListener("input", eingabe, true);
     w.addEventListener("change", eingabe, true);
     w.addEventListener("keydown", (ev) => {
       if (ev.target && ev.target.dataset && ev.target.dataset.pebsWgFeld) ev.stopPropagation();
     }, true);
+    ["focusin", "keyup", "pointerup"].forEach((art) => w.addEventListener(art, (ev) => PebsWeitergeben.schreibmarke(karte, ev.target), true));
+    // Verlässt man das Frage-Feld selbst (es ist danach noch da), bleibt es beim Neuzeichnen unausgewählt
+    w.addEventListener("focusout", (ev) => {
+      const el = ev.target;
+      if (!el || !el.dataset || el.dataset.pebsWgFeld !== "text") return;
+      setTimeout(() => {
+        const f = karte.__pebsWgFrage;
+        if (f && el.isConnected && w.activeElement !== el) f.tippt = 0;
+      }, 0);
+    }, true);
+    // Zeichnet die Karte neu, während im Frage-Feld getippt wird: Feld wieder auswählen, Schreibmarke an dieselbe Stelle
+    if (!w.__pebsWgBeobachter && typeof MutationObserver === "function") {
+      w.__pebsWgBeobachter = new MutationObserver(() => {
+        const f = karte.__pebsWgFrage;
+        if (!f || !f.tippt || Date.now() - f.tippt > 300000) return;
+        const feld = w.querySelector(`[data-pebs-wg-unten="${f.k}"] textarea`);
+        if (!feld || w.activeElement === feld || (w.activeElement && w.activeElement !== feld)) return;
+        const pos = Math.min(typeof f.pos === "number" ? f.pos : feld.value.length, feld.value.length);
+        try {
+          feld.focus({ preventScroll: true }); // löst „focusin“ aus und würde die Stelle überschreiben – daher vorher gemerkt
+          feld.setSelectionRange(pos, pos);
+          f.pos = pos;
+        } catch (x) {
+          /* Feld nicht auswählbar */
+        }
+      });
+      w.__pebsWgBeobachter.observe(w, { childList: true, subtree: true });
+    }
+  }
+
+  // Merkt, dass im Frage-Feld getippt wird, und wo die Schreibmarke steht
+  static schreibmarke(karte, el) {
+    if (!el || !el.dataset || el.dataset.pebsWgFeld !== "text") return;
+    const f = karte.__pebsWgFrage;
+    if (!f) return;
+    f.tippt = Date.now();
+    if (typeof el.selectionStart === "number") f.pos = el.selectionStart;
   }
 
   static async klick(karte, el) {
@@ -971,6 +1010,14 @@ class PebsWeitergeben {
     if (!wurzel) return "";
     const BLOCK = /^(DIV|P|LI|TR|H[1-6]|SECTION|TABLE|THEAD|TBODY|UL|OL|DL|DT|DD|DETAILS|SUMMARY|FIGURE|ARTICLE|HEADER|FOOTER|BLOCKQUOTE|PRE|HA-CARD)$/;
     const WEG = /^(BUTTON|SELECT|OPTION|INPUT|TEXTAREA|SCRIPT|STYLE|SVG|HA-ICON|DATALIST|TEMPLATE|CANVAS|IMG)$/;
+    // Anzeigeart laut Stil: Ausgeblendetes fällt weg; Kästchen in der Zeile (Chips, Marken) bekommen Abstand
+    const anzeige = (n) => {
+      try {
+        return typeof getComputedStyle === "function" && n.isConnected ? getComputedStyle(n).display || "" : "";
+      } catch (_) {
+        return "";
+      }
+    };
     let aus = "";
     const gehe = (n) => {
       if (n.nodeType === 3) {
@@ -985,8 +1032,12 @@ class PebsWeitergeben {
         aus += "\n";
         return;
       }
+      const d = n === wurzel ? "" : anzeige(n);
+      if (d === "none") return;
       const block = BLOCK.test(t);
+      const kaestchen = !block && d !== "" && d !== "inline" && d !== "contents" && !/^table-/.test(d);
       if (block) aus += "\n";
+      else if (kaestchen) aus += " ";
       if (t === "DETAILS" && !n.open) {
         const kopf = [...n.children].find((c) => String(c.tagName).toUpperCase() === "SUMMARY");
         if (kopf) gehe(kopf);
@@ -997,6 +1048,7 @@ class PebsWeitergeben {
       if (t === "TH") aus += ": ";
       else if (t === "TD") aus += "  ";
       if (block) aus += "\n";
+      else if (kaestchen) aus += " ";
     };
     gehe(wurzel);
     return aus.split("\n").map((z) => z.replace(/[ \t]+/g, " ").trim()).filter(Boolean).join("\n");
@@ -1118,8 +1170,8 @@ class PebsWeitergeben {
         // eslint-disable-next-line no-alert
         if (!confirm(`Aufgabe „${vorlage.titel}“ in peBs Familienaufgaben anlegen?`)) return;
         const aufgabe = { titel: vorlage.titel, notiz: vorlage.notiz, tags: vorlage.tags, verweis: k };
-        if (vorlage.frist) aufgabe.frist = vorlage.frist;
-        if (vorlage.geplant) aufgabe.geplant = vorlage.geplant;
+        if (vorlage.frist && vorlage.frist >= PebsWeitergeben.heute()) aufgabe.frist = vorlage.frist;
+        if (vorlage.geplant && vorlage.geplant >= PebsWeitergeben.heute()) aufgabe.geplant = vorlage.geplant;
         const w = await hass.callWS({ type: "call_service", domain: "familienaufgaben", service: "speichern", service_data: { aufgabe }, return_response: true });
         const a = (w && w.response) || {};
         if (!a.ok || !a.aufgabe) throw new Error(a.fehler || "Speichern ging nicht.");
@@ -1141,11 +1193,17 @@ class PebsWeitergeben {
     }
   }
 
+  static heute() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
   // Angelegte Aufgaben aus peBs Familienaufgaben (ab 1.13.0): Verweis → { id, titel, status, link } – für alle Karten
   // der Seite zusammen, höchstens einmal je Minute (sofort = nach dem Anlegen); ohne den Dienst bleibt es beim Gerät
   static async verweiseLaden(karte, sofort = false) {
     const hass = karte && karte._hass;
     if (!hass || !hass.services || !hass.services.familienaufgaben || !hass.services.familienaufgaben.verweise) return;
+    if (typeof hass.callWS !== "function") return;
     const s = PebsWeitergeben.server || (PebsWeitergeben.server = { zeit: 0, laeuft: null, liste: null });
     if (s.laeuft) {
       if (!sofort) return;
@@ -1168,16 +1226,10 @@ class PebsWeitergeben {
     })();
     await s.laeuft;
     s.laeuft = null;
-    // nur den Hinweis unter den Knöpfen ersetzen – ein offenes Frage-Feld bleibt, wie es ist
-    for (const kt of [...PebsWeitergeben.karten || []]) {
-      if (!kt.isConnected) PebsWeitergeben.karten.delete(kt);
-      else if (kt.shadowRoot && typeof kt.shadowRoot.querySelectorAll === "function") {
-        kt.shadowRoot.querySelectorAll("[data-pebs-wg-unten]").forEach((u) => {
-          const alt = [...u.children].find((c) => c.classList && c.classList.contains("pebs-wg-angelegt"));
-          const neu = PebsWeitergeben.angelegtSpan(u.dataset.pebsWgUnten);
-          if (alt) alt.outerHTML = neu;
-          else if (neu) u.insertAdjacentHTML("afterbegin", neu);
-        });
+    for (const kk of [...(PebsWeitergeben.karten || [])]) {
+      if (!kk.isConnected) PebsWeitergeben.karten.delete(kk);
+      else if (kk.shadowRoot && typeof kk.shadowRoot.querySelectorAll === "function") {
+        kk.shadowRoot.querySelectorAll("[data-pebs-wg-unten]").forEach((u) => PebsWeitergeben.angelegtZeigen(kk, u.dataset.pebsWgUnten));
       }
     }
   }
@@ -1189,20 +1241,35 @@ class PebsWeitergeben {
     if (a && a.id) return { id: a.id, titel: a.titel, link: a.link, erledigt: a.status === "erledigt" };
     const g = PebsWeitergeben.gemerkt()[k] || null;
     // mit Verweis angelegt, laut der Liste (geholt nach dem Anlegen) aber nicht mehr da: inzwischen gelöscht
-    if (g && g.verweis && liste && (PebsWeitergeben.server.stand || 0) > (g.zeit || 0)) return null;
+    if (g && (g.verweis || g.server) && liste && (PebsWeitergeben.server.stand || 0) > (g.zeit || 0)) return null;
     return g;
   }
 
-  static angelegtSpan(k) {
+  static angelegtHtml(k) {
     const a = PebsWeitergeben.angelegt(k);
     if (!a || !a.link) return "";
     const esc = PebsWeitergeben.esc;
     return `<span class="pebs-wg-angelegt"><ha-icon icon="mdi:clipboard-check-outline"></ha-icon><span>Als Aufgabe angelegt: <a href="${esc(a.link)}" data-pebs-wg="oeffnen" title="In peBs Familienaufgaben öffnen">${esc(a.titel || "öffnen")}</a>${a.erledigt ? " · erledigt" : ""}</span></span>`;
   }
 
-  // Angelegte Aufgaben je Eintrag – nur auf diesem Gerät (Browser bzw. App)
+  // Nur den Hinweis „Als Aufgabe angelegt“ unter einer Leiste erneuern (das Frage-Feld bleibt, wie es ist)
+  static angelegtZeigen(karte, k) {
+    const w = karte.shadowRoot;
+    if (!w || typeof w.querySelectorAll !== "function") return;
+    const neu = PebsWeitergeben.angelegtHtml(k);
+    w.querySelectorAll(`[data-pebs-wg-unten="${k}"]`).forEach((u) => {
+      const alt = u.querySelector(".pebs-wg-angelegt");
+      if ((alt ? alt.outerHTML : "") === neu) return;
+      if (alt) alt.remove();
+      if (neu) u.insertAdjacentHTML("afterbegin", neu);
+    });
+  }
+
+  // Angelegte Aufgaben je Eintrag auf diesem Gerät (Browser bzw. App) – peBs Familienaufgaben gleicht den Speicher ab,
+  // daher nach 20 Sekunden neu lesen
   static gemerkt() {
-    if (!PebsWeitergeben.liste) {
+    if (!PebsWeitergeben.liste || Date.now() - (PebsWeitergeben.listeZeit || 0) > 20000) {
+      PebsWeitergeben.listeZeit = Date.now();
       let d = {};
       try {
         d = JSON.parse(window.localStorage.getItem(PebsWeitergeben.SPEICHER) || "{}") || {};
@@ -1230,8 +1297,7 @@ class PebsWeitergeben {
   // Unter den Knöpfen: angelegte Aufgabe, Hinweis nach dem Senden, Frage-Feld, Fragen mit Antworten
   static untenHtml(karte, k, e) {
     const esc = PebsWeitergeben.esc;
-    let html = "";
-    html += PebsWeitergeben.angelegtSpan(k);
+    let html = PebsWeitergeben.angelegtHtml(k);
     if (!e || e.fragen === false) return html;
     const h = PebsWeitergeben.hinweise.get(k);
     if (h && Date.now() - h.zeit < 120000) html += `<div class="pebs-wg-klein">${esc(h.text)}</div>`;
@@ -1456,8 +1522,6 @@ PebsWeitergeben.FA_KARTE = "familienaufgaben-karte";
 PebsWeitergeben.SPEICHER = "pebs-weitergeben-aufgaben";
 PebsWeitergeben.OFFEN = ["geplant", "faellig", "laeuft"];
 PebsWeitergeben.liste = null;
-PebsWeitergeben.server = null; // angelegte Aufgaben laut peBs Familienaufgaben (für alle Karten der Seite)
-PebsWeitergeben.karten = null; // Karten mit Leisten – nach dem Laden der Liste die Hinweise auffrischen
 PebsWeitergeben.fragenCache = new Map(); // Herkunft → { zeit, liste, darf, sofort, naechster, laedt, karten, uhr }
 PebsWeitergeben.hinweise = new Map(); // Schlüssel → Hinweis nach dem Senden
 PebsWeitergeben.neuGezeigt = new Set(); // Antworten, die beim Zeigen neu waren (bleiben bis zum Neuladen markiert)
@@ -1708,7 +1772,7 @@ class PebsStromWasserKarte extends HTMLElement {
       ],
       fristen: [
         "Alle Fristen nach Datum – Kündigung, Schlussrechnung, Raten und mehr – mit ihrer Quelle; wichtige sind hervorgehoben.",
-        "Unter jeder Frist <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> – z. B. als Aufgabe mit Erinnerung anlegen.",
+        "Unter jeder Frist <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> – z. B. als Aufgabe mit Erinnerung anlegen. Als Aufgabe übernimmt das Datum der Frist als Frist der Aufgabe (ab peBs Familienaufgaben 1.13.0; vergangene Daten bleiben leer).",
         "Darunter der verwendete Finanzguru-Export und die gefundenen Unterlagen.",
       ],
     };
@@ -2531,7 +2595,7 @@ class PebsStromWasserKarte extends HTMLElement {
     const d = this._d; const fr = d.fristen || [];
     const heute = new Date().toISOString().slice(0, 10);
     let teil = `${this._zeitleiste(fr)}<div class="liste-tab">${fr.map((f) => `<div class="frist-zeile ${f.datum < heute ? "vorbei" : ""} ${f.wichtig ? "wichtig" : ""}"><div class="f-datum">${datum(f.datum)}<small>${f.datum >= heute ? `in ${tageBis(f.datum)} Tagen` : "vorbei"}</small></div>
-      <div><ha-icon icon="${BEREICH_ICON[f.bereich] || "mdi:calendar"}"></ha-icon> <b>${esc(f.titel)}</b>${f.text ? `<div class="klein">${esc(f.text)}</div>` : ""}${PebsWeitergeben.knoepfe(this, { id: `frist:${f.datum}:${f.titel}`, titel: `Frist ${datum(f.datum)}: ${f.titel}`, aufgabe: f.titel, text: f.text || "", quelle: HERKUNFT, tags: ["Haus"] }, { kompakt: true })}</div></div>`).join("") || `<div class="leer klein">Keine Fristen.</div>`}</div>
+      <div><ha-icon icon="${BEREICH_ICON[f.bereich] || "mdi:calendar"}"></ha-icon> <b>${esc(f.titel)}</b>${f.text ? `<div class="klein">${esc(f.text)}</div>` : ""}${PebsWeitergeben.knoepfe(this, { id: `frist:${f.datum}:${f.titel}`, titel: `Frist ${datum(f.datum)}: ${f.titel}`, aufgabe: f.titel, text: f.text || "", frist: String(f.datum || "").slice(0, 10), quelle: HERKUNFT, tags: ["Haus"] }, { kompakt: true })}</div></div>`).join("") || `<div class="leer klein">Keine Fristen.</div>`}</div>
       <div class="klein">Alle Fristen stehen auch im Kalender „peBs Strom &amp; Wasser Fristen“.</div>`;
     const docs = d.dokumente || [];
     if (d.finanzguru) teil += `<div class="klein">Finanzguru-Export: ${esc(d.finanzguru.datei || "")} vom ${datum(d.finanzguru.stand)} · ${d.finanzguru.buchungen || 0} Buchungen aus ${(d.finanzguru.konten || []).length} Konten – Grundsteuer, Rundfunk, Wasser, Strom und Einspeisung laut Konto.</div>`;
