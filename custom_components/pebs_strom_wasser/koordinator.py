@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util
 from . import ablageorte, auslesen, finanzguru, gesamt, markt, quellen
 from .const import (
     DRIVE_THEMEN,
+    ZWISCHENSPEICHERN_JE,
     CONF_BEZUG,
     CONF_BODENRICHTWERT,
     CONF_DRIVE_ORDNER,
@@ -123,6 +124,12 @@ class Uebersicht:
 
     async def async_speichern(self) -> None:
         await self.speicher.async_save(self.daten)
+
+    async def _zwischenspeichern(self, neu: int) -> None:
+        """Lange Läufe (erstes Lesen vieler Dokumente): alle ZWISCHENSPEICHERN_JE neu gelesenen sichern – ein Neustart
+        von Home Assistant mitten im Lauf verliert sonst alles bis dahin Gelesene und fängt von vorn an."""
+        if neu and neu % ZWISCHENSPEICHERN_JE == 0:
+            await self.async_speichern()
 
     async def async_start(self) -> None:
         # erste Auswertung im Hintergrund: die Einrichtung wartet nicht auf die Langzeitstatistik
@@ -376,6 +383,7 @@ class Uebersicht:
                 continue
             belege[schluessel] = await self._beleg({**meta, "quelle": "paperless"}, text)
             neu += 1
+            await self._zwischenspeichern(neu)
         for schluessel in [k for k in belege if k.startswith("paperless:") and k not in gesehen]:
             belege.pop(schluessel)
         self.status["quellen"]["paperless"] = {"zustand": "ok", "treffer": len(liste), "neu_gelesen": neu,
@@ -444,6 +452,7 @@ class Uebersicht:
                 continue
             belege[schluessel] = await self._beleg(meta, text)
             neu += 1
+            await self._zwischenspeichern(neu)
         for schluessel in [k for k in belege if k.startswith("drive:") and k not in gesehen]:
             belege.pop(schluessel)
         self.status["quellen"]["drive"] = {"zustand": "ok", "dateien": len(dateien), "neu_gelesen": neu,
