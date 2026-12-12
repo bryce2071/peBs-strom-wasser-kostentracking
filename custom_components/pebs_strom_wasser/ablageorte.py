@@ -1,7 +1,8 @@
 """Ablageorte aus peBs Ordnerstruktur: die Ordner zu Themen (z. B. „versicherungen“ oder „gesundheit/kasse“) in allen
 Drive-Bereichen, etwa „Meine Dateien“ und einem gemeinsamen Ordner – die eine Stelle, an der peBs-Integrationen ihre
-Drive-Ordner nachsehen. Ohne peBs Ordnerstruktur (oder solange dort keine Struktur angelegt ist) bleibt es bei den
-eigenen Einstellungen bzw. der eigenen Suche.
+Drive-Ordner nachsehen. Hat ein Bereich dort noch keine angelegte Struktur, nennt peBs Ordnerstruktur (ab 1.9.0) die
+vorhandenen Ordner, die sie den Themen zuordnet („geschaetzt“). Ohne peBs Ordnerstruktur (oder solange dort weder eine
+Struktur angelegt noch ein Bereich eingelesen ist) bleibt es bei den eigenen Einstellungen bzw. der eigenen Suche.
 
 Gleiche Datei in peBs Kontoauszüge, Versicherungen & Verträge, Krankenkassenleistungen und Strom & Wasser – Änderungen
 dort mitziehen. Dienst, Felder und Themen-Schlüssel beschreibt das README von peBs Ordnerstruktur (ab 1.8.0).
