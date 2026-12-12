@@ -3,7 +3,7 @@
  * Daten kommen per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.9.0";
+const VERSION = "1.10.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
@@ -2004,6 +2004,7 @@ class PebsStromWasserKarte extends HTMLElement {
       "Die Zahlen kommen von selbst aus Rechnungen, Verträgen und Bescheiden in Paperless-ngx, Synology Drive und dem Mailpostfach, dazu die Zähler aus dem Energie-Dashboard und – falls vorhanden – der neueste Finanzguru-Export („laut Konto“). „Aktualisieren“ holt Dokumente, Mails und Preise sofort.",
       "Zählerstände aus Home Assistant zählen nur als Differenz seit der letzten Ablesung – welchen Zähler Home Assistant misst, spielt also keine Rolle.",
       "Die Integration liest nur – Paperless, Drive und Mails, ohne Markierungen zu ändern – und speichert keine Zugangsdaten. Vorsorge-Dokumente erkennt sie nur an Titel und Überschrift, nie am Inhalt.",
+      `<b>Ordner in Synology Drive (neu in 1.10):</b> Welche Ordner gelesen werden, sagt peBs Ordnerstruktur – Strom &amp; Gas, Heizung &amp; Energie, Nebenkosten &amp; Gemeinde, Kauf &amp; Grundbuch sowie Recht &amp; Vorsorge aus ihrer angelegten Struktur, in allen Bereichen (z. B. „Meine Dateien“ und ein gemeinsamer Ordner). Benennst oder verschiebst du dort einen dieser Ordner, liest diese Integration von selbst den neuen. Eigene Ordner aus den Einstellungen kommen dazu; ohne peBs Ordnerstruktur sucht sie wie bisher selbst. Ordner, die es nicht mehr gibt, werden übersprungen und oben als Meldung genannt.${this._driveOrdnerText()}`,
       "Jeder Hinweis hat eine Quelle und lässt sich als erledigt, ignoriert oder mit Notiz beantworten. Alle Fristen stehen auch im Kalender „peBs Strom &amp; Wasser Fristen“.",
       "<b>Speichern:</b> Der gedrückte Knopf blinkt „Wird gespeichert …“ und zeigt danach „✓ Gespeichert“ – klappt es nicht, steht dort rot „✗ Nicht gespeichert“ mit dem Grund darunter. Klappt das Eingabefeld nach dem Speichern zu, steht der Stand an seiner Überschrift.",
       "<b>Markieren und kopieren:</b> Texte und Zahlen lange antippen (Handy, Tablet) oder mit der Maus ziehen bzw. doppelt klicken – dann wie gewohnt kopieren. Solange etwas markiert ist, aktualisiert sich die Karte nicht, damit die Markierung bleibt; danach holt sie es nach. In Diagrammen zeigt ein Tipp auf einen Balken, Punkt oder ein Stück die Werte in einem Zettel: Er bleibt stehen, bis du daneben tippst, lässt sich markieren und hat „Kopieren“ für alles.",
@@ -2011,6 +2012,14 @@ class PebsStromWasserKarte extends HTMLElement {
       "<b>Aktualisieren:</b> Drückst du oben „Aktualisieren“, dreht sich das ⟳ und ein Lichtstreifen läuft über den Knopf („Wird aktualisiert …“), bis Dokumente, Mails und Preise neu geholt sind. Danach steht dort kurz „Aktualisiert“ mit ✓ (grün) – klappt es nicht, „Nicht aktualisiert“ (rot) mit dem Grund darunter. Holt die Integration gerade von selbst neue Daten (Zeitplan), dreht sich der Knopf ebenfalls.",
       "<b>Weitergeben und fragen:</b> Unter jedem Hinweis, dem Stromvertrag und der Prognose, der Schlussrechnung, „Fest oder dynamisch?“, jeder Grundsteuer, jedem Vorsorge-Punkt und Begriff, jedem Aufräum-Befund, den Vorschlägen und jeder Frist stehen <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>. Teilen schickt den Text an eine App (in der Android-App von Home Assistant „Teilen mit …“, dort „Nur einmal“ wählen), Als Aufgabe öffnet das Formular von peBs Familienaufgaben vorausgefüllt (danach steht „Als Aufgabe angelegt: …“ auf jedem Gerät – ab peBs Familienaufgaben 1.13.0; erledigt mit „erledigt“ dahinter, gelöscht ohne Hinweis), Claude fragen schickt die Frage samt Text an den peBs Assistenten – die Antwort steht darunter.",
     ]);
+  }
+
+  // Welche Drive-Ordner gerade gelesen werden (für die Erklärung „Ordner in Synology Drive“)
+  _driveOrdnerText() {
+    const q = this._d?.status?.quellen?.drive || this._d?.quellen_status?.drive || null;
+    if (!q || !(q.ordner || []).length) return "";
+    const z = q.zentral || [];
+    return ` Gerade gelesen: ${q.ordner.map((o) => `${esc(o)}${z.includes(o) ? " (peBs Ordnerstruktur)" : ""}`).join(", ")}${q.automatisch ? " (automatisch gefunden)" : ""}.`;
   }
 
   _hilfeTab(tab) {

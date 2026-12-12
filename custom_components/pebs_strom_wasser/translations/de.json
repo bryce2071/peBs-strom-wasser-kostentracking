@@ -43,7 +43,7 @@
           "paperless_eintrag": "Zugang der Paperless-Integration.",
           "paperless_suche": "Volltextsuche nach Rechnungen, Bescheiden und Vorsorgedokumenten.",
           "webdav_eintrag": "Zugang der WebDAV-Integration.",
-          "drive_ordner": "Ordner mit Komma oder Zeilenumbruch getrennt; leer = automatisch suchen.",
+          "drive_ordner": "Ordner mit Komma oder Zeilenumbruch getrennt – zusätzlich zu den Ordnern aus peBs Ordnerstruktur (Strom & Gas, Heizung & Energie, Nebenkosten & Gemeinde, Kauf & Grundbuch, Recht & Vorsorge in allen Bereichen); leer und ohne peBs Ordnerstruktur = automatisch suchen.",
           "imap_eintrag": "Versorger-Mails, Rechnungsanhänge und Finanzguru-Vorschau.",
           "intervall_stunden": "Stunden zwischen zwei Abrufen.",
           "paperless_ordnung": "Einmal am Tag Metadaten aller Dokumente zählen (keine Inhalte)."
@@ -134,7 +134,7 @@
           "paperless_eintrag": "Zugang der Paperless-Integration.",
           "paperless_suche": "Volltextsuche nach Rechnungen, Bescheiden und Vorsorgedokumenten.",
           "webdav_eintrag": "Zugang der WebDAV-Integration.",
-          "drive_ordner": "Ordner mit Komma oder Zeilenumbruch getrennt; leer = automatisch suchen.",
+          "drive_ordner": "Ordner mit Komma oder Zeilenumbruch getrennt – zusätzlich zu den Ordnern aus peBs Ordnerstruktur (Strom & Gas, Heizung & Energie, Nebenkosten & Gemeinde, Kauf & Grundbuch, Recht & Vorsorge in allen Bereichen); leer und ohne peBs Ordnerstruktur = automatisch suchen.",
           "imap_eintrag": "Versorger-Mails, Rechnungsanhänge und Finanzguru-Vorschau.",
           "intervall_stunden": "Stunden zwischen zwei Abrufen.",
           "paperless_ordnung": "Einmal am Tag Metadaten aller Dokumente zählen (keine Inhalte)."

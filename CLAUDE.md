@@ -22,5 +22,9 @@
 - Reine Logik ohne Home Assistant (testbar mit `python -m pytest tests`): `auslesen.py` (Dokumenttext → Fakten), `strom.py` (Abrechnungen, Zählerstände, Verträge, Kosten, Prognose, Abschlag, Schlussrechnung), `energie.py` (PV, Wärmepumpe, Wallbox, Einspeisung, Gas), `wasser.py`, `abgaben.py` (Grundsteuer, Abfall, Rundfunk, Hauskosten), `vorsorge.py` (Checkliste, Erbfolge, Erbschaftsteuer), `ordnung.py` (Paperless-Befunde), `markt.py` (Börsenpreise, fest gegen dynamisch), `auswertung.py` (Hinweise, Fristen, Kennzahlen), `gesamt.py` (alles zusammen), `wissen.py` (Richtwerte, Tarife, Steuerwerte und Quellen mit Stand), `hilfen.py`.
 - Home-Assistant-Teil: `koordinator.py` (Abläufe, Speicher, Statistik, Dienste), `quellen.py` (Paperless, WebDAV, IMAP, Energy-Charts), `config_flow.py`, `sensor.py`, `button.py`, `calendar.py`, `diagnostics.py`, Karte in `frontend/`.
 - Ändert sich das Auslesen so, dass alte Ergebnisse falsch wären: `LESER_VERSION` in `const.py` erhöhen – dann werden alle Dokumente neu gelesen.
+- Drive-Ordner ab 1.10.0 zentral: `ablageorte.py` (gleiche Datei in peBs Kontoauszüge, Versicherungen und
+  Krankenkassenleistungen – dort mitziehen) fragt `pebs_ordnerstruktur.ablageorte` nach den Ordnern der Themen in
+  `const.DRIVE_THEMEN`; eingetragene Ordner kommen dazu, die eigene Namenssuche nur ohne beides.
+  `quellen.webdav_liste` überspringt fehlende Ordner (`fehlend`) – Fehler erst, wenn keiner da ist.
 - Zählerstände aus Home Assistant nur als Differenz seit der letzten Ablesung verwenden (`strom.fortschreiben`), nie den absoluten Stand eines HA-Sensors – der misst oft einen anderen Zähler.
 - Die Karte bekommt das Ergebnis von `gesamt.berechnen` über den Dienst `daten`; neue Felder dort ergänzen und in der Karte mit `leer()`/`–` absichern.

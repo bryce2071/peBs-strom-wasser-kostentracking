@@ -43,7 +43,7 @@
           "paperless_eintrag": "Access of the Paperless integration.",
           "paperless_suche": "Full-text search for bills, notices and estate documents.",
           "webdav_eintrag": "Access of the WebDAV integration.",
-          "drive_ordner": "Folders separated by comma or line break; empty = search automatically.",
+          "drive_ordner": "Folders separated by comma or line break – in addition to the folders from peBs Ordnerstruktur (electricity & gas, heating & energy, utilities & municipality, purchase & land register, law & provisions in all areas); empty and without peBs Ordnerstruktur = search automatically.",
           "imap_eintrag": "Supplier mails, bill attachments and Finanzguru preview.",
           "intervall_stunden": "Hours between two fetches.",
           "paperless_ordnung": "Count metadata of all documents once a day (no contents)."
@@ -134,7 +134,7 @@
           "paperless_eintrag": "Access of the Paperless integration.",
           "paperless_suche": "Full-text search for bills, notices and estate documents.",
           "webdav_eintrag": "Access of the WebDAV integration.",
-          "drive_ordner": "Folders separated by comma or line break; empty = search automatically.",
+          "drive_ordner": "Folders separated by comma or line break – in addition to the folders from peBs Ordnerstruktur (electricity & gas, heating & energy, utilities & municipality, purchase & land register, law & provisions in all areas); empty and without peBs Ordnerstruktur = search automatically.",
           "imap_eintrag": "Supplier mails, bill attachments and Finanzguru preview.",
           "intervall_stunden": "Hours between two fetches.",
           "paperless_ordnung": "Count metadata of all documents once a day (no contents)."

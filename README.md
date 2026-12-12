@@ -54,7 +54,8 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
    und herunterladen, Home Assistant neu starten.
 2. Einstellungen → Geräte & Dienste → Integration hinzufügen → **peBs Strom & Wasser**.
 3. Schritte: Haushalt (Personen, Kinder, Wohnfläche, Grundstück, Bodenrichtwert, Hebesatz, versiegelte Fläche,
-   Pool/Garten) → Quellen (Paperless-ngx, Synology Drive/WebDAV mit Ordnern, IMAP-Postfach) → Energie (Zähler aus
+   Pool/Garten) → Quellen (Paperless-ngx, Synology Drive/WebDAV mit Ordnern – zusätzlich zu denen, die **peBs Ordnerstruktur**
+   für Strom & Gas, Heizung & Energie, Nebenkosten, Kauf & Grundbuch sowie Recht & Vorsorge nennt –, IMAP-Postfach) → Energie (Zähler aus
    dem Energie-Dashboard oder eigene, Preis-Helfer, Börsenpreise).
 4. Karte auf einem Dashboard: `type: custom:pebs-strom-wasser-karte` (wird automatisch geladen, keine Ressource
    nötig; optional `tab: strom`).

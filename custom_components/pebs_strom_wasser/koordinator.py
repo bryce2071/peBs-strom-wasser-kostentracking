@@ -19,8 +19,9 @@ from homeassistant.helpers.event import async_call_later, async_track_time_inter
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import auslesen, finanzguru, gesamt, markt, quellen
+from . import ablageorte, auslesen, finanzguru, gesamt, markt, quellen
 from .const import (
+    DRIVE_THEMEN,
     CONF_BEZUG,
     CONF_BODENRICHTWERT,
     CONF_DRIVE_ORDNER,
@@ -387,7 +388,11 @@ class Uebersicht:
         if not zugang:
             self.status["quellen"]["drive"] = {"zustand": "nicht eingerichtet"}
             return
-        ordner = [o.strip() for o in re.split(r"[,;\n]", str(self.opt.get(CONF_DRIVE_ORDNER) or "")) if o.strip()]
+        eingetragen = [o.strip() for o in re.split(r"[,;\n]", str(self.opt.get(CONF_DRIVE_ORDNER) or ""))
+                       if o.strip()]
+        # Ordner zu den Themen aus peBs Ordnerstruktur (zentral), dazu die selbst eingetragenen
+        zentral = await ablageorte.ordner_fuer(self.hass, DRIVE_THEMEN)
+        ordner = list(dict.fromkeys([*eingetragen, *(zentral or [])]))
         automatisch = False
         if not ordner:
             gemerkt = self.daten.get("drive_gefunden") or {}
@@ -403,14 +408,18 @@ class Uebersicht:
             automatisch = True
             if not ordner:
                 self.status["quellen"]["drive"] = {"zustand": "keine passenden Ordner gefunden",
-                                                   "name": zugang.get("titel")}
+                                                   "name": zugang.get("titel"), "ordnerstruktur": zentral is not None}
                 return
+        fehlend: list[str] = []
         try:
-            dateien = await quellen.webdav_liste(self.hass, zugang, ordner)
+            dateien = await quellen.webdav_liste(self.hass, zugang, ordner, fehlend)
         except (quellen.QuellenFehler, TimeoutError, OSError) as err:
             meldungen.append(f"Synology Drive: {err}")
             self.status["quellen"]["drive"] = {"zustand": "fehler", "text": str(err)}
             return
+        for o in fehlend:
+            meldungen.append(f"Synology Drive: Ordner „{o}“ gibt es nicht (mehr)"
+                             + (" – in den Einstellungen austragen." if o in eingetragen else "."))
         belege = self.daten["belege"]
         neu = 0
         gesehen = set()
@@ -439,6 +448,8 @@ class Uebersicht:
             belege.pop(schluessel)
         self.status["quellen"]["drive"] = {"zustand": "ok", "dateien": len(dateien), "neu_gelesen": neu,
                                            "name": zugang.get("titel"), "ordner": ordner, "automatisch": automatisch,
+                                           "zentral": zentral or [], "ordnerstruktur": zentral is not None,
+                                           "fehlend": fehlend,
                                            "relevant": sum(1 for k, b in belege.items()
                                                            if k.startswith("drive:") and b.get("relevant")),
                                            "ohne_text": sum(1 for k, b in belege.items() if k.startswith("drive:")

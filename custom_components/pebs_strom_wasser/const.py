@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_strom_wasser"
 NAME = "peBs Strom & Wasser"
-VERSION = "1.9.0"
+VERSION = "1.10.0"
 REPO = "https://github.com/bryce2071/peBs-strom-wasser-kostentracking"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -113,6 +113,9 @@ PAPERLESS_SEITE = 100
 PAPERLESS_MAX = 500
 DRIVE_MAX_DATEIEN = 400
 DRIVE_TIEFE = 4
+# Themen in peBs Ordnerstruktur (Dienst „ablageorte“), deren Ordner diese Integration in Synology Drive liest
+DRIVE_THEMEN = ["vertraege/energie", "haus/energie", "haus/nebenkosten", "haus/kauf", "behoerden/recht",
+                "behoerden/gemeinde"]
 DRIVE_ENDUNGEN = (".pdf", ".txt")
 DRIVE_MAX_GROESSE = 15 * 1024 * 1024
 # Gmail-Suche (X-GM-RAW, ohne Anführungszeichen): Finanzguru-Vorschau, Versorger, Rechnungen
