@@ -462,8 +462,9 @@ async def _zusammenfuehren(anfrage: Anfrage, art: str, ziel_id: int, doppel_ids:
     dnamen = _namen(doppel)
     schritte: list[str] = erg["schritte"]
     if doks:
-        wie = {"tags": f"bekommen den Tag „{zname}“", "correspondents": f"bekommen den Korrespondenten „{zname}“",
-               "document_types": f"bekommen den Dokumenttyp „{zname}“"}[art]
+        verb = "bekommt" if len(doks) == 1 else "bekommen"
+        wie = {"tags": f"{verb} den Tag „{zname}“", "correspondents": f"{verb} den Korrespondenten „{zname}“",
+               "document_types": f"{verb} den Dokumenttyp „{zname}“"}[art]
         schritte.append(f"{_dok(len(doks))} mit {dnamen} {wie}" + (f" ({neu} davon neu)" if neu != len(doks) else ""))
     else:
         schritte.append(f"Kein Dokument trägt {dnamen} – es wird nur gelöscht.")

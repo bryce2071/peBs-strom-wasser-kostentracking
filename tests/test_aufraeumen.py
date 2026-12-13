@@ -197,6 +197,7 @@ def test_dokumenttypen_zusammenlegen():
     d = f.dok(typ=weg)
     erg = _lauf(f, "document_types", ziel, [weg])
     assert erg["ok"] and f.docs[d]["document_type"] == ziel and weg not in f.typen
+    assert erg["schritte"][0] == "1 Dokument mit „Rechnungen“ bekommt den Dokumenttyp „Rechnung“"
     assert f.bulk[0]["method"] == "set_document_type"
 
 
