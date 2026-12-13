@@ -73,7 +73,7 @@ def workflows_kurz(roh: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
 
 def _vorschlaege_erledigt_pruefen(inv: dict[str, Any], docs: list[dict[str, Any]], tags: dict[Any, dict[str, Any]],
                                   typen: dict[Any, dict[str, Any]]) -> list[str]:
-    """Vorschläge zu Workflows und Grundsteuer – nur solange sie in Paperless nicht erledigt sind (ab 1.12.1).
+    """Vorschläge zu Workflows und Grundsteuer – nur solange sie in Paperless nicht erledigt sind (ab 1.12.2).
 
     Workflows: erledigt, sobald ein aktiver Workflow einen Typ „Rechnung“ setzt. Ohne gelesene Workflows (ältere
     Übersicht, Token ohne Recht darauf) bleibt der Vorschlag stehen.

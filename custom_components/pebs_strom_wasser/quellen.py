@@ -158,7 +158,7 @@ async def paperless_inhalt(hass: HomeAssistant, zugang: dict[str, Any], dok_id: 
 
 async def paperless_inventar(hass: HomeAssistant, zugang: dict[str, Any]) -> dict[str, Any]:
     """Nur Metadaten aller Dokumente, dazu Tags, Typen, Korrespondenten, Felder, Speicherpfade, Ansichten und (ab
-    1.12.1, nur gelesen) die Workflows."""
+    1.12.2, nur gelesen) die Workflows."""
     session = async_get_clientsession(hass, verify_ssl=zugang["ssl"])
     felder = "id,title,created,added,correspondent,document_type,tags,original_file_name"
     docs = await _alle(session, zugang, "documents", {"fields": felder, "ordering": "-added"}, 20000)

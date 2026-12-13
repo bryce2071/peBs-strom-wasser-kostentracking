@@ -241,7 +241,7 @@ def test_posteingang_und_unbekanntes_ziel(quellen):
                                    "parameters": {"add_tags": [1], "remove_tags": [2]}}
 
 
-# ---------------------------------------------------------------- Vorschläge erst, solange sie nicht erledigt sind (1.12.1)
+# ---------------------------------------------------------------- Vorschläge erst, solange sie nicht erledigt sind (1.12.2)
 
 def _vorschlaege(inv, wort):
     return [v for v in ordnung.analysieren(inv, HEUTE)["vorschlaege"] if wort in v]
