@@ -241,6 +241,11 @@ async def paperless_zusammenfuehren(hass: HomeAssistant, zugang: dict[str, Any],
             erg["fehler"] = str(err)
         except (TimeoutError, OSError, aiohttp.ClientError) as err:
             erg["fehler"] = f"Paperless nicht erreichbar ({err or type(err).__name__})."
+        if erg.get("fehler"):
+            _LOGGER.warning("Paperless: „%s“ nicht in „%s“ zusammengeführt: %s", erg["von"], erg["nach"], erg["fehler"])
+        elif not probelauf:
+            _LOGGER.info("Paperless: %s „%s“ in „%s“ zusammengeführt (%s Dokumente, gelöscht: %s)", art, erg["von"],
+                         erg["nach"], erg.get("dokumente"), erg.get("geloescht"))
         ergebnisse.append(erg)
     return ergebnisse
 

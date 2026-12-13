@@ -663,11 +663,20 @@ class Uebersicht:
         geaendert = not probelauf and any(e.get("geloescht") or e.get("dokumente") for e in ergebnisse)
         if geaendert:
             try:
-                self.daten["inventar"] = await quellen.paperless_inventar(self.hass, zugang)
+                inventar = await quellen.paperless_inventar(self.hass, zugang)
+                self.daten["inventar"] = inventar
                 self.daten["inventar_zeit"] = dt_util.now().isoformat(timespec="seconds")
+                # Befunde sofort neu, damit die Karte gleich stimmt (ab 1.12.1); die ganze Auswertung dauert und wartet
+                # auf einen laufenden Abruf – sie läuft deshalb im Hintergrund nach.
+                if self.ergebnis:
+                    self.ergebnis["ordnung"] = await self.hass.async_add_executor_job(ordnung.analysieren, inventar,
+                                                                                      self._heute())
+                    async_dispatcher_send(self.hass, SIGNAL_NEU)
             except (quellen.QuellenFehler, TimeoutError, OSError) as err:
                 _LOGGER.warning("Paperless-Übersicht nach dem Zusammenführen nicht neu geholt: %s", err)
-            await self.async_aktualisieren(f"Paperless: {art} zusammengeführt", holen=False)
+            self.entry.async_create_background_task(
+                self.hass, self.async_aktualisieren(f"Paperless: {art} zusammengeführt", holen=False),
+                f"{DOMAIN}_zusammenfuehren")
         ok = all(not e.get("fehler") and (probelauf or e.get("geloescht")) for e in ergebnisse)
         return {"ok": ok, "art": art, "probelauf": probelauf, "ergebnisse": ergebnisse,
                 "meldung": ordnung.zusammenfassung(art, ergebnisse, probelauf)}
