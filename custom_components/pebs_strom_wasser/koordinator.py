@@ -544,7 +544,9 @@ class Uebersicht:
         if not self.opt.get(CONF_ORDNUNG, True):
             return
         zeit = self.daten.get("inventar_zeit")
-        if zeit and zeit > (dt_util.now() - dt.timedelta(hours=20)).isoformat():
+        # ab 1.12.1 gehören die Workflows dazu – eine ältere Übersicht ohne sie gleich neu holen
+        if zeit and "workflows" in (self.daten.get("inventar") or {}) \
+                and zeit > (dt_util.now() - dt.timedelta(hours=20)).isoformat():
             return
         zugang = quellen.paperless_zugang(self.hass, self.opt.get(CONF_PAPERLESS))
         if not zugang:

@@ -60,6 +60,48 @@ def aehnliche(namen: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     return [g for g in gruppen if len(g) > 1]
 
 
+def workflows_kurz(roh: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """Paperless-Workflows auf das kürzen, was die Vorschläge brauchen: aktiv? welche Typen und Tags werden gesetzt?"""
+    aus = []
+    for w in roh or []:
+        aktionen = [a for a in w.get("actions") or [] if isinstance(a, dict)]
+        aus.append({"id": w.get("id"), "name": str(w.get("name") or ""), "aktiv": bool(w.get("enabled", True)),
+                    "typen": sorted({a["assign_document_type"] for a in aktionen if a.get("assign_document_type")}),
+                    "tags": sorted({t for a in aktionen for t in a.get("assign_tags") or []})})
+    return aus
+
+
+def _vorschlaege_erledigt_pruefen(inv: dict[str, Any], docs: list[dict[str, Any]], tags: dict[Any, dict[str, Any]],
+                                  typen: dict[Any, dict[str, Any]]) -> list[str]:
+    """Vorschläge zu Workflows und Grundsteuer – nur solange sie in Paperless nicht erledigt sind (ab 1.12.1).
+
+    Workflows: erledigt, sobald ein aktiver Workflow einen Typ „Rechnung“ setzt. Ohne gelesene Workflows (ältere
+    Übersicht, Token ohne Recht darauf) bleibt der Vorschlag stehen.
+    Grundsteuer: erledigt, sobald ein Dokument den Tag „Grundsteuer“ (oder einen Typ mit Grundsteuer) hat. Sind Typ
+    „Bescheid“ und Tag schon angelegt, fehlen nur noch die Bescheide – dann sagt der Vorschlag genau das.
+    """
+    def name(o: dict[str, Any]) -> str:
+        return str(o.get("name") or "").strip().lower()
+
+    aus = []
+    workflows = inv.get("workflows")
+    rechnung = {i for i, t in typen.items() if "rechnung" in name(t)}
+    if workflows is None or not any(w.get("aktiv") and set(w.get("typen") or []) & rechnung for w in workflows):
+        aus.append("Workflows: Rechnungen von Versorgern automatisch mit Typ „Rechnung“, "
+                   "Tag „Haus/Energie“ und Korrespondent versehen.")
+    gs_tags = {i for i, t in tags.items() if "grundsteuer" in name(t)}
+    gs_typen = {i for i, t in typen.items() if "grundsteuer" in name(t)}
+    if not any(set(dk.get("tags") or []) & gs_tags or dk.get("document_type") in gs_typen for dk in docs):
+        if gs_tags and any(name(t) in ("bescheid", "bescheide") for t in typen.values()):
+            aus.append("Grundsteuer: Typ „Bescheid“ und Tag „Grundsteuer“ sind angelegt, aber noch kein Bescheid in "
+                       "Paperless – die Bescheide vom Finanzamt (Grundsteuerwert, Messbetrag) und den "
+                       "Grundsteuerbescheid der Gemeinde einscannen und importieren.")
+        else:
+            aus.append("Dokumenttyp „Bescheid“ und Tag „Grundsteuer“ anlegen und die Bescheide von Finanzamt "
+                       "und Gemeinde ablegen.")
+    return aus
+
+
 def analysieren(inv: dict[str, Any], heute_iso: str) -> dict[str, Any]:
     heute = dt.date.fromisoformat(heute_iso)
     docs = inv.get("dokumente") or []
@@ -166,11 +208,7 @@ def analysieren(inv: dict[str, Any], heute_iso: str) -> dict[str, Any]:
     if len(inv.get("ansichten") or []) < 5:
         vorschlaege.append("Gespeicherte Ansichten für wiederkehrende Fragen anlegen: „Strom & Wasser“, "
                            "„Steuer {Jahr}“, „Verträge mit Kündigungsfrist“, „Posteingang“.")
-    vorschlaege.append("Workflows: Rechnungen von Versorgern automatisch mit Typ „Rechnung“, "
-                       "Tag „Haus/Energie“ und Korrespondent versehen.")
-    if any(je_typ.get(n) for n in je_typ if "grundsteuer" in n.lower()) is False:
-        vorschlaege.append("Dokumenttyp „Bescheid“ und Tag „Grundsteuer“ anlegen und die Bescheide von Finanzamt "
-                           "und Gemeinde ablegen.")
+    vorschlaege += _vorschlaege_erledigt_pruefen(inv, docs, tags, typen)
     return {
         "anzahl": len(docs), "url": url,
         "je_jahr": [{"jahr": j, "anzahl": n} for j, n in sorted(je_jahr.items()) if j],

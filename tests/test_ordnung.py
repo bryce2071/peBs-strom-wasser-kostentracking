@@ -239,3 +239,55 @@ def test_posteingang_und_unbekanntes_ziel(quellen):
     assert erg[0]["geloescht"] and p.docs[10]["tags"] == [1]
     assert p.aenderungen[0][2] == {"documents": [10], "method": "modify_tags",
                                    "parameters": {"add_tags": [1], "remove_tags": [2]}}
+
+
+# ---------------------------------------------------------------- Vorschläge erst, solange sie nicht erledigt sind (1.12.1)
+
+def _vorschlaege(inv, wort):
+    return [v for v in ordnung.analysieren(inv, HEUTE)["vorschlaege"] if wort in v]
+
+
+def test_workflows_kurz():
+    roh = [{"id": 7, "name": "Versorger", "enabled": False, "triggers": [{"type": 2}],
+            "actions": [{"type": 1, "assign_document_type": 1, "assign_tags": [2, 1]}, {"type": 1, "assign_tags": [3]}]},
+           {"id": 8, "name": None, "actions": None}]
+    assert ordnung.workflows_kurz(roh) == [
+        {"id": 7, "name": "Versorger", "aktiv": False, "typen": [1], "tags": [1, 2, 3]},
+        {"id": 8, "name": "", "aktiv": True, "typen": [], "tags": []}]
+    assert ordnung.workflows_kurz(None) == []
+
+
+def test_vorschlag_workflows_nur_ohne_aktiven_rechnungs_workflow():
+    inv = inventar()
+    assert _vorschlaege(inv, "Workflows:")  # Workflows nicht gelesen (ältere Übersicht) → Vorschlag bleibt
+    inv["workflows"] = []
+    assert _vorschlaege(inv, "Workflows:")
+    inv["workflows"] = ordnung.workflows_kurz([{"id": 7, "name": "Speicherpfad", "enabled": True,
+                                               "actions": [{"type": 1, "assign_storage_path": 4}]}])
+    assert _vorschlaege(inv, "Workflows:")  # setzt keinen Typ „Rechnung“
+    inv["workflows"] = ordnung.workflows_kurz([{"id": 8, "name": "Stromrechnung", "enabled": True,
+                                               "actions": [{"type": 1, "assign_document_type": 1}]}])
+    assert not _vorschlaege(inv, "Workflows:")
+    inv["workflows"][0]["aktiv"] = False
+    assert _vorschlaege(inv, "Workflows:")
+
+
+def test_vorschlag_grundsteuer_je_nach_stand():
+    inv = inventar()
+    assert [v[:22] for v in _vorschlaege(inv, "Grundsteuer")] == ["Dokumenttyp „Bescheid“"]
+    inv["tags"].append({"id": 9, "name": "Grundsteuer", "is_inbox_tag": False})
+    inv["typen"].append({"id": 9, "name": "Bescheid"})
+    gs = _vorschlaege(inv, "Grundsteuer")
+    assert len(gs) == 1 and "noch kein Bescheid" in gs[0]
+    inv["dokumente"].append({"id": 4, "title": "Bescheid Musterdorf", "created": "2025-03-01", "added": "2025-03-02",
+                             "correspondent": None, "document_type": 9, "tags": [9], "original_file_name": "d.pdf"})
+    assert _vorschlaege(inv, "Grundsteuer") == []
+
+
+def test_vorschlag_grundsteuer_erledigt_auch_ueber_typ():
+    inv = inventar()
+    inv["typen"].append({"id": 5, "name": "Grundsteuerbescheid"})
+    inv["dokumente"].append({"id": 4, "title": "Messbescheid Musterstadt", "created": "2025-03-01",
+                             "added": "2025-03-02", "correspondent": None, "document_type": 5, "tags": [],
+                             "original_file_name": "e.pdf"})
+    assert _vorschlaege(inv, "Grundsteuer") == []

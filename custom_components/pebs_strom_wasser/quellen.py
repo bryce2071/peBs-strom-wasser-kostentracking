@@ -157,7 +157,8 @@ async def paperless_inhalt(hass: HomeAssistant, zugang: dict[str, Any], dok_id: 
 
 
 async def paperless_inventar(hass: HomeAssistant, zugang: dict[str, Any]) -> dict[str, Any]:
-    """Nur Metadaten aller Dokumente, dazu Tags, Typen, Korrespondenten, Felder, Speicherpfade, Ansichten."""
+    """Nur Metadaten aller Dokumente, dazu Tags, Typen, Korrespondenten, Felder, Speicherpfade, Ansichten und (ab
+    1.12.1, nur gelesen) die Workflows."""
     session = async_get_clientsession(hass, verify_ssl=zugang["ssl"])
     felder = "id,title,created,added,correspondent,document_type,tags,original_file_name"
     docs = await _alle(session, zugang, "documents", {"fields": felder, "ordering": "-added"}, 20000)
@@ -171,6 +172,14 @@ async def paperless_inventar(hass: HomeAssistant, zugang: dict[str, Any]) -> dic
             return []
         return [{k: x.get(k) for k in schluessel} for x in roh]
 
+    async def workflows() -> list[dict[str, Any]] | None:
+        """Für die Vorschläge. Ohne Recht darauf oder bei einem Fehler: None – dann bleibt der Vorschlag stehen."""
+        try:
+            return ordnung.workflows_kurz(await _alle(session, zugang, "workflows", None, 500))
+        except Exception as err:  # noqa: BLE001 – Workflows sind ein Zusatz, die Übersicht soll trotzdem kommen
+            _LOGGER.debug("Paperless-Workflows nicht lesbar: %s", err)
+            return None
+
     return {
         "url": zugang["url"],
         "dokumente": [{k: x.get(k) for k in felder.split(",")} for x in docs],
@@ -180,6 +189,7 @@ async def paperless_inventar(hass: HomeAssistant, zugang: dict[str, Any]) -> dic
         "felder": await liste("custom_fields", ("id", "name", "data_type")),
         "speicherpfade": await liste("storage_paths", ("id", "name", "document_count")),
         "ansichten": await liste("saved_views", ("id", "name")),
+        "workflows": await workflows(),
     }
 
 
