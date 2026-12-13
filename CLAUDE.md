@@ -17,11 +17,16 @@
 - Öffentliche Tarife und Sätze (Grundversorgung, Wassergebühren, Hebesatz, Steuerwerte) gehören mit Quelle und Stand in `wissen.py`.
 - Die Integration liest nur (Paperless, WebDAV, IMAP mit `readonly`/`BODY.PEEK`) und speichert keine Zugangsdaten.
   Einzige Ausnahme (ab 1.12.0, vom Nutzer so gewollt): `quellen.paperless_zusammenfuehren` – Knopf „Zusammenführen“ der
-  Paperless-Ordnung bzw. Dienst `paperless_zusammenfuehren`, nur für Administratoren – stellt die Dokumente per
-  `bulk_edit` um und löscht den doppelten Eintrag erst, wenn kein Dokument ihn mehr hat; der Posteingangs-Tag wird nie
-  gelöscht. Reine Logik dazu in `ordnung.py` (`objekt_finden`, `zusammenfuehren_pruefen`, `bulk_auftraege`,
-  `zusammenfassung`), Tests mit nachgebautem Paperless in `tests/test_ordnung.py`. Weitere Schreibzugriffe nur nach
-  Rücksprache. Vorsorgedokumente nur an Titel und Überschrift erkennen, nie den Inhalt auswerten oder anzeigen.
+  Paperless-Ordnung bzw. Dienst `paperless_zusammenfuehren`, nur für Administratoren. Ab 1.12.3 läuft es über
+  `aufraeumen.zusammenfuehren` (ohne HA, Anfragen kommen über `quellen.paperless_anfrage` herein). Reihenfolge nicht
+  ändern: Unter-Tags der Doppel unter das Ziel hängen (Paperless löscht sie sonst mit, `on_delete=CASCADE`), Dokumente
+  per `bulk_edit` umstellen und warten – ab Paperless 3 ist das eine Aufgabe im Hintergrund –, prüfen, dass kein
+  Dokument mehr ein Doppel trägt und alle das Ziel, dann Zuweisungsregel, gespeicherte Ansichten, Mailregeln und
+  Workflow-Auslöser/-Aktionen umstellen, erst zum Schluss löschen. Nur mit einem Paperless-Zugang, der Administrator
+  ist. Paperless übergeht unlesbare Filter und liefert dann alle Dokumente – deshalb nur Dokumente ändern, die das
+  Doppel wirklich tragen. Vorab-Prüfungen in `ordnung.py` (`objekt_finden`, `zusammenfuehren_pruefen`); Tests mit
+  einem Paperless im Speicher (`tests/paperless_fake.py`) in `tests/test_aufraeumen.py` und `tests/test_ordnung.py`.
+  Weitere Schreibzugriffe nur nach Rücksprache. Vorsorgedokumente nur an Titel und Überschrift erkennen, nie den Inhalt auswerten oder anzeigen.
 
 ## Aufbau
 

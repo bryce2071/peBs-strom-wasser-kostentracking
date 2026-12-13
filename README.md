@@ -49,6 +49,9 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
   ignoriert oder mit Notiz beantworten. **Zusammenführen** (ab 1.12.0): Fast gleiche Schreibweisen lassen sich mit
   einem Knopf zusammenlegen – nach Rückfrage bekommen alle Dokumente den Eintrag, der bleibt, und die anderen werden in
   Paperless gelöscht (erst, wenn kein Dokument sie mehr hat; der Posteingangs-Tag nie). Nur für Administratoren.
+  Ab 1.12.3 zeigt ein Probelauf vorher alles, was passiert; Unter-Tags werden umgehängt statt mitgelöscht, die
+  Zuweisungsregel, gespeicherte Ansichten, Mailregeln und Workflows ziehen mit, und es wird gewartet, bis Paperless
+  (ab Version 3 im Hintergrund) alle Dokumente umgestellt hat. Bricht ein Schritt ab, wird nichts gelöscht.
 - **Hinweise und Fristen:** jeder Hinweis mit Quelle und lässt sich als erledigt, ignoriert oder mit Notiz
   beantworten; alle Fristen auch im Kalender `calendar.pebs_strom_wasser_fristen`. Die Haus-Karte zeigt und zählt nur
   Hinweise zu Strom, Heizung & PV, Wasser, Grundsteuer und Abgaben – die zu Erbe & Vorsorge und Paperless stehen in

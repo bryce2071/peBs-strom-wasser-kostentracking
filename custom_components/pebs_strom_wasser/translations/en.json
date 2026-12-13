@@ -432,7 +432,7 @@
     },
     "paperless_zusammenfuehren": {
       "name": "Paperless: merge",
-      "description": "Merge near-identical correspondents, document types or tags: the documents get the entry that stays, the others are deleted in Paperless. Admins only.",
+      "description": "Merge near-identical correspondents, document types or tags: the documents get the entry that stays; sub-tags, matching rule, saved views, mail rules and workflows move along; only then are the others deleted in Paperless. Admins only.",
       "fields": {
         "art": {
           "name": "Kind",

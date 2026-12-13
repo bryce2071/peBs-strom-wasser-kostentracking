@@ -23,7 +23,6 @@ ARTEN = {
     "typ": ("document_types", "document_type__id", "den Dokumenttyp"),
     "tag": ("tags", "tags__id__all", "den Tag"),
 }
-BULK_JE = 200
 
 
 class OrdnungsFehler(ValueError):
@@ -252,18 +251,6 @@ def zusammenfuehren_pruefen(art: str, quelle: dict[str, Any], ziel: dict[str, An
     if art == "tag" and quelle.get("is_inbox_tag") and not ziel.get("is_inbox_tag"):
         raise OrdnungsFehler(f"„{quelle.get('name')}“ ist der Posteingangs-Tag und wird nicht gelöscht – "
                              f"ihn stattdessen behalten.")
-
-
-def bulk_auftraege(art: str, dok_ids: list[int], quelle_id: int, ziel_id: int, je: int = BULK_JE
-                   ) -> list[dict[str, Any]]:
-    """Aufträge für ``POST /api/documents/bulk_edit/`` – je höchstens ``je`` Dokumente."""
-    teile = [dok_ids[i:i + je] for i in range(0, len(dok_ids), je)]
-    if art == "tag":
-        return [{"documents": t, "method": "modify_tags",
-                 "parameters": {"add_tags": [ziel_id], "remove_tags": [quelle_id]}} for t in teile]
-    methode, feld = {"korrespondent": ("set_correspondent", "correspondent"),
-                     "typ": ("set_document_type", "document_type")}[art]
-    return [{"documents": t, "method": methode, "parameters": {feld: ziel_id}} for t in teile]
 
 
 def zusammenfassung(art: str, ergebnisse: list[dict[str, Any]], probelauf: bool = False) -> str:

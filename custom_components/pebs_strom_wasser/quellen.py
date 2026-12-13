@@ -193,71 +193,92 @@ async def paperless_inventar(hass: HomeAssistant, zugang: dict[str, Any]) -> dic
     }
 
 
-async def _senden(session: Any, methode: str, url: str, kopf: dict[str, str], daten: Any = None) -> Any:
-    async with asyncio.timeout(ZEITLIMIT_S):
-        async with session.request(methode, url, headers=kopf, json=daten) as antwort:
-            if antwort.status in (401, 403):
-                raise QuellenFehler(f"Paperless erlaubt die Änderung nicht ({antwort.status}) – Rechte des Tokens "
-                                    f"prüfen.")
-            if antwort.status >= 400:
-                text = re.sub(r"\s+", " ", (await antwort.text())[:200]).strip()
-                raise QuellenFehler(f"Paperless antwortet mit Fehler {antwort.status}{f': {text}' if text else ''}.")
-            if antwort.status == 204:
-                return None
-            return await antwort.json(content_type=None)
+def paperless_anfrage(hass: HomeAssistant, zugang: dict[str, Any]) -> Any:
+    """Anfragen für ``aufraeumen.zusammenfuehren`` (lesen und – nur dort – ändern):
+    ``anfrage(methode, pfad, params=None, daten=None)`` → ``(status, antwort)``, Pfad relativ zu /api/."""
+    import json as json_mod  # noqa: PLC0415
+
+    import aiohttp  # noqa: PLC0415
+
+    from .aufraeumen import PaperlessFehler  # noqa: PLC0415
+
+    session = async_get_clientsession(hass, verify_ssl=zugang["ssl"])
+
+    async def anfrage(methode: str, pfad: str, params: dict[str, Any] | None = None, daten: Any = None
+                      ) -> tuple[int, Any]:
+        url = f"{zugang['url']}/api/{pfad.lstrip('/')}"
+        werte = {k: str(v) for k, v in (params or {}).items() if v is not None}
+        try:
+            async with asyncio.timeout(ZEITLIMIT_S):
+                async with session.request(methode, url, headers=_kopf(zugang), params=werte or None,
+                                           json=daten) as antwort:
+                    text = await antwort.text()
+                    try:
+                        inhalt = json_mod.loads(text) if text else None
+                    except ValueError:
+                        inhalt = re.sub(r"\s+", " ", text[:300]).strip()
+                    return antwort.status, inhalt
+        except (aiohttp.ClientError, TimeoutError, OSError) as err:
+            raise PaperlessFehler(f"Paperless ist nicht erreichbar ({err.__class__.__name__}).") from err
+
+    return anfrage
 
 
 async def paperless_zusammenfuehren(hass: HomeAssistant, zugang: dict[str, Any], art: str, von: list[str],
-                                    nach: str, probelauf: bool = False) -> list[dict[str, Any]]:
-    """Fast gleiche Einträge zusammenführen: alle Dokumente von „von“ bekommen „nach“, danach wird „von“ gelöscht.
+                                    nach: str, probelauf: bool = False) -> dict[str, Any]:
+    """Fast gleiche Einträge zusammenführen – die einzige Stelle, an der die Integration in Paperless schreibt, nur auf
+    ausdrücklichen Wunsch. Ab 1.12.3 über ``aufraeumen.zusammenfuehren``: Unter-Tags umhängen, auf Paperless warten,
+    Zuweisungsregel, Ansichten, Mailregeln und Workflows mitnehmen, erst dann löschen.
 
-    Die einzige Stelle, an der die Integration in Paperless schreibt – nur auf ausdrücklichen Wunsch. Gelöscht wird erst,
-    wenn kein Dokument mehr den alten Eintrag hat. Ein Ergebnis je Wert in ``von`` (Fehler stehen unter „fehler“).
+    Ergebnis: ``ergebnisse`` (eines je Wert in ``von`` wie bis 1.12.1, Fehler unter „fehler“) und ``gesamt`` (das
+    Ergebnis von ``aufraeumen.zusammenfuehren`` mit Schritten, Erledigtem und Warnungen).
     """
-    import aiohttp  # noqa: PLC0415
+    from . import aufraeumen  # noqa: PLC0415
 
-    pfad, filter_, _satz = ordnung.ARTEN[art]
-    session = async_get_clientsession(hass, verify_ssl=zugang["ssl"])
-    kopf = _kopf(zugang)
-    objekte = await _alle(session, zugang, pfad, None, 5000)
+    pfad = ordnung.ARTEN[art][0]
+    anfrage = paperless_anfrage(hass, zugang)
+    try:
+        objekte = await aufraeumen.alle(anfrage, f"{pfad}/")
+    except aufraeumen.PaperlessFehler as err:
+        raise QuellenFehler(str(err)) from err
     try:
         ziel = ordnung.objekt_finden(objekte, nach)
     except ordnung.OrdnungsFehler as err:
         raise QuellenFehler(str(err)) from err
-
-    async def dokumente(objekt_id: int) -> list[int]:
-        roh = await _alle(session, zugang, "documents", {filter_: objekt_id, "fields": "id"}, 50000)
-        return sorted({int(d["id"]) for d in roh})
-
-    ergebnisse: list[dict[str, Any]] = []
+    gefunden: dict[str, dict[str, Any]] = {}
+    vorab: dict[str, str] = {}  # Werte, die schon vor Paperless scheitern (unbekannt, Posteingang, Ziel selbst)
     for wert in von:
-        erg: dict[str, Any] = {"art": art, "von": str(wert), "nach": ziel["name"], "nach_id": ziel["id"]}
         try:
             quelle = ordnung.objekt_finden(objekte, wert)
             ordnung.zusammenfuehren_pruefen(art, quelle, ziel)
-            erg.update({"von": quelle["name"], "von_id": quelle["id"], "geloescht": False})
-            ids = await dokumente(quelle["id"])
-            erg["dokumente"] = len(ids)
-            if not probelauf:
-                for auftrag in ordnung.bulk_auftraege(art, ids, quelle["id"], ziel["id"]):
-                    await _senden(session, "POST", f"{zugang['url']}/api/documents/bulk_edit/", kopf, auftrag)
-                rest = await dokumente(quelle["id"]) if ids else []
-                if rest:
-                    erg["rest"] = len(rest)
-                else:
-                    await _senden(session, "DELETE", f"{zugang['url']}/api/{pfad}/{quelle['id']}/", kopf)
-                    erg["geloescht"] = True
-        except (ordnung.OrdnungsFehler, QuellenFehler) as err:
-            erg["fehler"] = str(err)
-        except (TimeoutError, OSError, aiohttp.ClientError) as err:
-            erg["fehler"] = f"Paperless nicht erreichbar ({err or type(err).__name__})."
-        if erg.get("fehler"):
-            _LOGGER.warning("Paperless: „%s“ nicht in „%s“ zusammengeführt: %s", erg["von"], erg["nach"], erg["fehler"])
-        elif not probelauf:
-            _LOGGER.info("Paperless: %s „%s“ in „%s“ zusammengeführt (%s Dokumente, gelöscht: %s)", art, erg["von"],
-                         erg["nach"], erg.get("dokumente"), erg.get("geloescht"))
+            gefunden[str(wert)] = quelle
+        except ordnung.OrdnungsFehler as err:
+            vorab[str(wert)] = str(err)
+    gesamt: dict[str, Any] = {}
+    if gefunden:
+        gesamt = await aufraeumen.zusammenfuehren(anfrage, pfad, int(ziel["id"]),
+                                                  [int(q["id"]) for q in gefunden.values()], vorschau=probelauf)
+    anzahl = {int(d["id"]): d.get("anzahl") for d in gesamt.get("doppel") or []}
+    geloescht = set(gesamt.get("geloescht") or [])
+    ergebnisse: list[dict[str, Any]] = []
+    for wert in von:
+        erg: dict[str, Any] = {"art": art, "von": str(wert), "nach": ziel["name"], "nach_id": ziel["id"]}
+        if str(wert) in vorab:
+            erg["fehler"] = vorab[str(wert)]
+        else:
+            quelle = gefunden[str(wert)]
+            erg.update({"von": quelle["name"], "von_id": quelle["id"], "geloescht": quelle["name"] in geloescht,
+                        "dokumente": anzahl.get(int(quelle["id"]), 0)})
+            if not gesamt.get("ok"):
+                erg["fehler"] = gesamt.get("fehler") or "Nicht zusammengeführt."
         ergebnisse.append(erg)
-    return ergebnisse
+    if gesamt.get("fehler"):
+        _LOGGER.warning("Paperless: %s nicht in „%s“ zusammengeführt: %s", art, ziel["name"], gesamt["text"])
+    elif gesamt and not probelauf:
+        _LOGGER.info("Paperless: %s", gesamt.get("text"))
+    for wert, grund in vorab.items():
+        _LOGGER.warning("Paperless: „%s“ nicht in „%s“ zusammengeführt: %s", wert, ziel["name"], grund)
+    return {"ergebnisse": ergebnisse, "gesamt": gesamt}
 
 
 # ---------------------------------------------------------------- Synology Drive über WebDAV

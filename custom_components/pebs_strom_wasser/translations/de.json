@@ -432,7 +432,7 @@
     },
     "paperless_zusammenfuehren": {
       "name": "Paperless: zusammenführen",
-      "description": "Fast gleiche Korrespondenten, Dokumenttypen oder Tags zusammenführen: Die Dokumente bekommen den Eintrag, der bleibt, die anderen werden in Paperless gelöscht. Nur für Administratoren.",
+      "description": "Fast gleiche Korrespondenten, Dokumenttypen oder Tags zusammenführen: Die Dokumente bekommen den Eintrag, der bleibt; Unter-Tags, Zuweisungsregel, gespeicherte Ansichten, Mailregeln und Workflows ziehen mit; erst danach werden die anderen in Paperless gelöscht. Nur für Administratoren.",
       "fields": {
         "art": {
           "name": "Art",

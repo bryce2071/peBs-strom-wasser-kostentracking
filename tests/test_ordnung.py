@@ -10,8 +10,9 @@ import types
 
 import pytest
 from conftest import HEUTE
+from paperless_fake import FakePaperless, Sitzung
 
-from custom_components.pebs_strom_wasser import ordnung
+from custom_components.pebs_strom_wasser import aufraeumen, ordnung
 
 
 def inventar():
@@ -71,17 +72,6 @@ def test_pruefen_schuetzt_posteingang_und_gleiche():
         ordnung.zusammenfuehren_pruefen("speicherpfad", a, b)
 
 
-def test_bulk_auftraege():
-    assert ordnung.bulk_auftraege("korrespondent", [3, 4, 5], 2, 1, je=2) == [
-        {"documents": [3, 4], "method": "set_correspondent", "parameters": {"correspondent": 1}},
-        {"documents": [5], "method": "set_correspondent", "parameters": {"correspondent": 1}}]
-    assert ordnung.bulk_auftraege("typ", [7], 2, 1) == [
-        {"documents": [7], "method": "set_document_type", "parameters": {"document_type": 1}}]
-    assert ordnung.bulk_auftraege("tag", [7, 8], 2, 1) == [
-        {"documents": [7, 8], "method": "modify_tags", "parameters": {"add_tags": [1], "remove_tags": [2]}}]
-    assert ordnung.bulk_auftraege("tag", [], 2, 1) == []
-
-
 def test_zusammenfassung():
     e = {"von": "Stadtwerk Musterstadt", "nach": "Stadtwerke Musterstadt"}
     assert ordnung.zusammenfassung("korrespondent", [{**e, "dokumente": 1, "geloescht": True}]) == (
@@ -96,77 +86,17 @@ def test_zusammenfassung():
         "„Stadtwerk Musterstadt“: Paperless antwortet mit Fehler 500.")
 
 
-# ---------------------------------------------------------------- Zusammenführen gegen ein nachgebautes Paperless
+# ---------------------------------------------------------------- Zusammenführen über quellen.py (ab 1.12.3)
+# Die Abläufe selbst prüft tests/test_aufraeumen.py; hier der Weg über die Sitzung von Home Assistant.
 
-class _Antwort:
-    def __init__(self, status: int, daten=None, text: str = ""):
-        self.status, self._daten, self._text = status, daten, text
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *args):
-        return False
-
-    async def json(self, content_type=None):
-        return self._daten
-
-    async def text(self):
-        return self._text
-
-
-class _Paperless:
-    """Kleines Paperless im Speicher: Korrespondenten, Tags und Dokumente; merkt sich alle Änderungen."""
-
-    URL = "https://paperless.example"
-
-    def __init__(self, wirkt: bool = True, fehler_bulk: int | None = None):
-        self.objekte = {
-            "correspondents": [{"id": 1, "name": "Stadtwerke Musterstadt"}, {"id": 2, "name": "Stadtwerk Musterstadt"}],
-            "tags": [{"id": 1, "name": "Posteingang", "is_inbox_tag": True},
-                     {"id": 2, "name": "Eingang", "is_inbox_tag": False}],
-            "document_types": [],
-        }
-        self.docs = {10: {"correspondent": 2, "tags": [2]}, 11: {"correspondent": 1, "tags": [1]},
-                     12: {"correspondent": 2, "tags": []}}
-        self.wirkt, self.fehler_bulk = wirkt, fehler_bulk
-        self.aenderungen: list[tuple[str, str, object]] = []
-
-    def get(self, url, headers=None, params=None):
-        assert headers["Authorization"] == "Token geheim"
-        pfad = url.removeprefix(f"{self.URL}/api/").strip("/")
-        p = params or {}
-        if pfad == "documents":
-            if "correspondent__id" in p:
-                ids = [i for i, d in self.docs.items() if d["correspondent"] == p["correspondent__id"]]
-            else:
-                ids = [i for i, d in self.docs.items() if p["tags__id__all"] in d["tags"]]
-            return _Antwort(200, {"results": [{"id": i} for i in ids], "next": None})
-        return _Antwort(200, {"results": list(self.objekte[pfad]), "next": None})
-
-    def request(self, methode, url, headers=None, json=None):
-        self.aenderungen.append((methode, url.removeprefix(self.URL), json))
-        if methode == "POST":
-            if self.fehler_bulk:
-                return _Antwort(self.fehler_bulk, text="Keine Berechtigung")
-            if self.wirkt:
-                for i in json["documents"]:
-                    if json["method"] == "set_correspondent":
-                        self.docs[i]["correspondent"] = json["parameters"]["correspondent"]
-                    else:
-                        tags = self.docs[i]["tags"]
-                        tags[:] = [t for t in tags if t not in json["parameters"]["remove_tags"]]
-                        tags += [t for t in json["parameters"]["add_tags"] if t not in tags]
-            return _Antwort(200, {"result": "OK"})
-        art, oid = url.removeprefix(f"{self.URL}/api/").strip("/").split("/")
-        self.objekte[art] = [o for o in self.objekte[art] if str(o["id"]) != oid]
-        return _Antwort(204)
+URL = "https://paperless.example"
+ZUGANG = {"url": URL, "token": "geheim", "ssl": True}
 
 
 @pytest.fixture
 def quellen(monkeypatch):
     """quellen.py ohne Home Assistant laden – die wenigen HA-Teile werden nachgebildet."""
-    sitzung: dict[str, _Paperless] = {}
+    sitzung: dict[str, Sitzung] = {}
     stubs = {
         "homeassistant": types.ModuleType("homeassistant"),
         "homeassistant.config_entries": types.SimpleNamespace(ConfigEntryState=types.SimpleNamespace(LOADED="loaded")),
@@ -179,66 +109,87 @@ def quellen(monkeypatch):
         stubs["aiohttp"] = types.SimpleNamespace(ClientError=type("ClientError", (Exception,), {}))
     for name, modul in stubs.items():
         monkeypatch.setitem(sys.modules, name, modul)
+    monkeypatch.setattr(aufraeumen, "TAKT_S", 0.0)
     monkeypatch.delitem(sys.modules, "custom_components.pebs_strom_wasser.quellen", raising=False)
     modul = importlib.import_module("custom_components.pebs_strom_wasser.quellen")
     monkeypatch.delitem(sys.modules, "custom_components.pebs_strom_wasser.quellen", raising=False)
     return modul, sitzung
 
 
-ZUGANG = {"url": _Paperless.URL, "token": "geheim", "ssl": True}
+def _stadtwerke(sitzung, **kw):
+    p = FakePaperless(verzoegerung=1, **kw)
+    k = {"werke": p.objekt("correspondents", "Stadtwerke Musterstadt"),
+         "werk": p.objekt("correspondents", "Stadtwerk Musterstadt"),
+         "eingang": p.objekt("tags", "Posteingang", is_inbox_tag=True), "neu": p.objekt("tags", "Eingang")}
+    k["d1"], k["d2"] = p.dok([k["neu"]], korr=k["werk"]), p.dok([k["eingang"]], korr=k["werke"])
+    k["d3"] = p.dok(korr=k["werk"])
+    sitzung["paperless"] = Sitzung(p, URL)
+    return p, k
 
 
 def test_zusammenfuehren_stellt_um_und_loescht(quellen):
     q, sitzung = quellen
-    p = sitzung["paperless"] = _Paperless()
-    erg = asyncio.run(q.paperless_zusammenfuehren(None, ZUGANG, "korrespondent", ["#2"], "Stadtwerke Musterstadt"))
-    assert erg == [{"art": "korrespondent", "von": "Stadtwerk Musterstadt", "von_id": 2, "nach": "Stadtwerke Musterstadt",
-                    "nach_id": 1, "geloescht": True, "dokumente": 2}]
-    assert p.aenderungen == [
-        ("POST", "/api/documents/bulk_edit/",
-         {"documents": [10, 12], "method": "set_correspondent", "parameters": {"correspondent": 1}}),
-        ("DELETE", "/api/correspondents/2/", None)]
-    assert {d["correspondent"] for d in p.docs.values()} == {1}
+    p, k = _stadtwerke(sitzung)
+    aus = asyncio.run(q.paperless_zusammenfuehren(None, ZUGANG, "korrespondent", [f"#{k['werk']}"],
+                                                  "Stadtwerke Musterstadt"))
+    assert aus["ergebnisse"] == [{"art": "korrespondent", "von": "Stadtwerk Musterstadt", "von_id": k["werk"],
+                                  "nach": "Stadtwerke Musterstadt", "nach_id": k["werke"], "geloescht": True,
+                                  "dokumente": 2}]
+    assert aus["gesamt"]["ok"] and "Zusammengeführt" in aus["gesamt"]["text"]
+    assert {d["correspondent"] for d in p.docs.values()} == {k["werke"]} and k["werk"] not in p.korr
+    assert all(kopf["Authorization"] == "Token geheim" for kopf in sitzung["paperless"].koepfe)
+    assert [(m, pfad) for m, pfad, _ in p.schreiben] == [("POST", "documents/bulk_edit/"),
+                                                        ("DELETE", f"correspondents/{k['werk']}/")]
 
 
 def test_probelauf_aendert_nichts(quellen):
     q, sitzung = quellen
-    p = sitzung["paperless"] = _Paperless()
-    erg = asyncio.run(q.paperless_zusammenfuehren(None, ZUGANG, "korrespondent", ["Stadtwerk Musterstadt"], "#1",
-                                                  probelauf=True))
-    assert erg[0]["dokumente"] == 2 and not erg[0]["geloescht"] and not p.aenderungen
+    p, k = _stadtwerke(sitzung)
+    aus = asyncio.run(q.paperless_zusammenfuehren(None, ZUGANG, "korrespondent", ["Stadtwerk Musterstadt"],
+                                                  f"#{k['werke']}", probelauf=True))
+    e = aus["ergebnisse"][0]
+    assert e["dokumente"] == 2 and not e["geloescht"] and not p.schreiben
+    assert aus["gesamt"]["vorschau"] and aus["gesamt"]["schritte"]
 
 
-def test_bleibt_stehen_wenn_dokumente_nicht_umgestellt_wurden(quellen):
+def test_bleibt_stehen_wenn_dokumente_nicht_umgestellt_wurden(quellen, monkeypatch):
     q, sitzung = quellen
-    p = sitzung["paperless"] = _Paperless(wirkt=False)
-    erg = asyncio.run(q.paperless_zusammenfuehren(None, ZUGANG, "korrespondent", ["#2"], "#1"))
-    assert erg[0]["rest"] == 2 and not erg[0]["geloescht"]
-    assert [a[0] for a in p.aenderungen] == ["POST"]  # kein DELETE
+    p, k = _stadtwerke(sitzung)
+    p.verzoegerung = 10_000  # Paperless arbeitet die Aufgabe nicht ab
+    monkeypatch.setattr(aufraeumen, "WARTEN_S", 0.0)
+    aus = asyncio.run(q.paperless_zusammenfuehren(None, ZUGANG, "korrespondent", [f"#{k['werk']}"],
+                                                  f"#{k['werke']}"))
+    e = aus["ergebnisse"][0]
+    assert not e["geloescht"] and "arbeitet wohl noch" in e["fehler"]
+    assert [m for m, _, _ in p.schreiben] == ["POST"]  # kein DELETE
 
 
 def test_fehler_von_paperless_loescht_nichts(quellen):
     q, sitzung = quellen
-    p = sitzung["paperless"] = _Paperless(fehler_bulk=500)
-    erg = asyncio.run(q.paperless_zusammenfuehren(None, ZUGANG, "korrespondent", ["#2"], "#1"))
-    assert "Fehler 500" in erg[0]["fehler"] and "Keine Berechtigung" in erg[0]["fehler"]
-    assert [a[0] for a in p.aenderungen] == ["POST"]
-    p = sitzung["paperless"] = _Paperless(fehler_bulk=403)
-    erg = asyncio.run(q.paperless_zusammenfuehren(None, ZUGANG, "korrespondent", ["#2"], "#1"))
-    assert "Rechte des Tokens" in erg[0]["fehler"]
+    p, k = _stadtwerke(sitzung, bulk_status=500)
+    aus = asyncio.run(q.paperless_zusammenfuehren(None, ZUGANG, "korrespondent", [f"#{k['werk']}"],
+                                                  f"#{k['werke']}"))
+    fehler = aus["ergebnisse"][0]["fehler"]
+    assert "Fehler 500" in fehler and "Keine Berechtigung" in fehler and "Nichts gelöscht" in fehler
+    assert [m for m, _, _ in p.schreiben] == ["POST"]
+    p, k = _stadtwerke(sitzung, bulk_status=403)
+    aus = asyncio.run(q.paperless_zusammenfuehren(None, ZUGANG, "korrespondent", [f"#{k['werk']}"],
+                                                  f"#{k['werke']}"))
+    assert "verweigert" in aus["ergebnisse"][0]["fehler"]
 
 
 def test_posteingang_und_unbekanntes_ziel(quellen):
     q, sitzung = quellen
-    p = sitzung["paperless"] = _Paperless()
-    erg = asyncio.run(q.paperless_zusammenfuehren(None, ZUGANG, "tag", ["Posteingang", "#9"], "Eingang"))
-    assert "Posteingangs-Tag" in erg[0]["fehler"] and "nicht (mehr)" in erg[1]["fehler"] and not p.aenderungen
+    p, k = _stadtwerke(sitzung)
+    aus = asyncio.run(q.paperless_zusammenfuehren(None, ZUGANG, "tag", ["Posteingang", "#9"], "Eingang"))
+    e = aus["ergebnisse"]
+    assert "Posteingangs-Tag" in e[0]["fehler"] and "nicht (mehr)" in e[1]["fehler"] and not p.schreiben
     with pytest.raises(q.QuellenFehler, match="nicht \\(mehr\\)"):
         asyncio.run(q.paperless_zusammenfuehren(None, ZUGANG, "tag", ["Eingang"], "Archiv"))
-    erg = asyncio.run(q.paperless_zusammenfuehren(None, ZUGANG, "tag", ["Eingang"], "Posteingang"))
-    assert erg[0]["geloescht"] and p.docs[10]["tags"] == [1]
-    assert p.aenderungen[0][2] == {"documents": [10], "method": "modify_tags",
-                                   "parameters": {"add_tags": [1], "remove_tags": [2]}}
+    aus = asyncio.run(q.paperless_zusammenfuehren(None, ZUGANG, "tag", ["Eingang"], "Posteingang"))
+    assert aus["ergebnisse"][0]["geloescht"] and p.docs[k["d1"]]["tags"] == {k["eingang"]}
+    assert p.bulk[0] == {"documents": [k["d1"]], "method": "modify_tags",
+                         "parameters": {"add_tags": [k["eingang"]], "remove_tags": [k["neu"]]}}
 
 
 # ---------------------------------------------------------------- Vorschläge erst, solange sie nicht erledigt sind (1.12.2)

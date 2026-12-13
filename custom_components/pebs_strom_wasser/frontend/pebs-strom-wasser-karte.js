@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.12.2";
+const VERSION = "1.12.3";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
@@ -2117,6 +2117,7 @@ class PebsStromWasserKarte extends HTMLElement {
         "Befunde und Vorschläge: Zugangsdaten als Dokument, volle Posteingänge, unplausible Daten, Titel wie Dateinamen, mögliche Doppel, fehlende Typen, Korrespondenten oder Tags, fast gleiche Tags, Typen und Korrespondenten. Geändert wird in Paperless nur, was du beim Zusammenführen bestätigst.",
         "<b>Neu in 1.12.2 – Vorschläge mit Prüfung:</b> Jeder Vorschlag verschwindet, sobald er in Paperless erledigt ist – jetzt auch <b>Workflows</b> (ein aktiver Workflow setzt den Typ „Rechnung“) und <b>Grundsteuer</b> (ein Dokument hat den Tag „Grundsteuer“). Sind Typ „Bescheid“ und Tag „Grundsteuer“ schon angelegt, aber noch kein Bescheid da, sagt der Vorschlag genau das. Die Paperless-Übersicht wird höchstens einmal am Tag neu geholt – direkt nach dem Update einmal sofort.",
         "<b>Neu in 1.12 – Zusammenführen:</b> Unter „Fast gleiche Tags“ und „Fast gleiche Typen oder Korrespondenten“ steht bei jeder Gruppe, welcher Eintrag bleibt – vorgeschlagen ist der mit den meisten Dokumenten, die Auswahl davor ändert das. „Zusammenführen“ fragt noch einmal nach; dann bekommen alle Dokumente der anderen Schreibweisen den Eintrag, der bleibt, und die anderen werden in Paperless gelöscht – erst, wenn kein Dokument sie mehr hat. Der Posteingangs-Tag wird nie gelöscht. Danach holt die Karte die Paperless-Übersicht sofort neu, der Befund verschwindet. Nur für Administratoren; für Automationen und Claude gibt es den Dienst <code>pebs_strom_wasser.paperless_zusammenfuehren</code> (mit Probelauf).",
+        "<b>Neu in 1.12.3 – sicherer zusammenführen:</b> „Zusammenführen“ macht zuerst einen Probelauf (blinkt „Wird geprüft …“, ändert nichts) und zeigt in der Rückfrage alles, was passiert. Dann: Unter-Tags der alten Schreibweise hängen unter den Eintrag, der bleibt (Paperless würde sie sonst mitlöschen); die Dokumente bekommen den Eintrag – Paperless 3 macht das im Hintergrund, es wird gewartet, bis alle umgestellt sind; hat der bleibende Eintrag keine Zuweisungsregel, übernimmt er die der alten Schreibweise („eines der Wörter“ und reguläre Ausdrücke werden zusammengelegt); gespeicherte Ansichten, Mailregeln und Workflows zeigen danach auf ihn. Erst ganz am Ende wird gelöscht. Klappt ein Schritt nicht, wird nichts gelöscht – ein neuer Versuch macht dort weiter. Zusammenführen geht nur, wenn der Paperless-Zugang der Paperless-ngx-Integration in Paperless Administrator ist (sonst sieht er womöglich nicht alle Dokumente).",
         "<b>Neu in 1.11 – eigene Karte:</b> Die Paperless-Ordnung war bisher der Bereich „Ordnung“ der Karte Strom &amp; Wasser und steht jetzt für sich: Karte „peBs Paperless-Ordnung“ (<code>type: custom:pebs-paperless-ordnung-karte</code>), im Dashboard Persönlicher Assistent als eigener Tab „Paperless-Ordnung“ neben „Ordnerstruktur“. Die wichtigen Befunde – etwa Zugangsdaten als Dokument – stehen nicht mehr in „Das Wichtigste jetzt“ von Strom &amp; Wasser. <b>Erledigt</b>, <b>Ignorieren</b> und <b>Notiz</b> gibt es jetzt direkt unter diesen Befunden; ein erledigter oder ignorierter Befund wird blass, „Zurücksetzen“ holt ihn zurück.",
       ],
       fristen: [
@@ -2940,7 +2941,9 @@ class PebsStromWasserKarte extends HTMLElement {
       <div><h4>Häufigste Korrespondenten</h4>${this._balkenH((o.je_korrespondent || []).slice(0, 8).map((x) => ({ name: x.name, wert: x.anzahl, farbe: x.name === "ohne Korrespondent" ? STATUS_FARBE.info : this._f("gas") })), { kurz: (x) => fmtZahl(x, 0), breiteName: 140, halb: true })}</div></div>`;
     // Wichtige Befunde sind zugleich Hinweise (gleiche Kennung): Erledigt, Ignorieren und Notiz direkt am Befund (ab 1.11.0)
     const hinweise = new Map((this._d.hinweise || []).filter((h) => h.bereich === "ordnung").map((h) => [h.id, h]));
-    teil += `<h3>Was sich aufräumen lässt</h3>${(o.befunde || []).map((b) => { const h = hinweise.get(b.id); return `<div class="befund${h && !h.offen ? " erledigt" : ""}"><div class="b-kopf">${this._schwere(b.schwere)}<b>${esc(b.titel)}</b><span class="chip">${b.anzahl}</span></div><p>${esc(b.text)}</p>
+    // Gerade zusammengeführt (ab 1.12.3): bleibt stehen, auch wenn der Befund danach verschwindet
+    const fertig = (this._zfFertig || []).slice(0, 5);
+    teil += `<h3>Was sich aufräumen lässt</h3>${fertig.length ? `<div class="hinweis">${fertig.map((t) => esc(t)).join("<br>")}</div>` : ""}${(o.befunde || []).map((b) => { const h = hinweise.get(b.id); return `<div class="befund${h && !h.offen ? " erledigt" : ""}"><div class="b-kopf">${this._schwere(b.schwere)}<b>${esc(b.titel)}</b><span class="chip">${b.anzahl}</span></div><p>${esc(b.text)}</p>
         ${(b.beispiele || []).length ? `<div class="klein">${b.beispiele.map((x) => (x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.titel || x.id)}</a>` : esc(x.titel))).join(" · ")}${b.anzahl > b.beispiele.length ? ` … (+${b.anzahl - b.beispiele.length})` : ""}</div>` : ""}
         ${(b.gruppen || []).length ? `<ul class="klein gruppen">${b.gruppen.map((g, i) => this._gruppe(b, g, i)).join("")}</ul>` : ""}
         ${(b.namen || []).length ? `<div class="klein">${b.namen.map(esc).join(", ")}</div>` : ""}${h ? this._antwortText(h) : ""}${this._bereichWg(`ordnung:${b.titel}`, `Paperless aufräumen: ${b.titel}`, ".befund")}${h ? this._antwortKnoepfe(h) : ""}</div>`; }).join("") || `<div class="leer klein">Alles ordentlich.</div>`}
@@ -2960,9 +2963,12 @@ class PebsStromWasserKarte extends HTMLElement {
     const schluessel = `${b.id}:${i}`;
     return `<li>${b.id === "ordnung_aehnliche_tags" ? "" : `${ARTNAME[art]}: `}${zeile}
       <div class="zusammen"><select data-ziel="${esc(schluessel)}" title="Dieser Eintrag bleibt, die anderen gehen in ihm auf">${g.map((x) => `<option value="${esc(String(x.id))}"${x === ziel ? " selected" : ""}>${esc(x.name)} behalten</option>`).join("")}</select>
-      <button class="knopf flach" data-aktion="zusammenfuehren" data-gruppe="${esc(schluessel)}" title="Dokumente umstellen und die übrigen Schreibweisen in Paperless löschen"><ha-icon icon="mdi:call-merge"></ha-icon><span>Zusammenführen</span></button></div></li>`;
+      <button class="knopf flach" data-aktion="zusammenfuehren" data-gruppe="${esc(schluessel)}" data-ids="${esc(g.map((x) => x.id).join(","))}" title="Dokumente umstellen und die übrigen Schreibweisen in Paperless löschen"><ha-icon icon="mdi:call-merge"></ha-icon><span>Zusammenführen</span></button></div></li>`;
   }
 
+  // Ab 1.12.3: erst ein Probelauf (ändert nichts) – die Rückfrage zeigt dann alles, was passiert: Dokumente, Unter-Tags,
+  // Zuweisungsregel, Ansichten, Mailregeln, Workflows und was nicht übernommen werden kann. Der Knopf zeigt den Stand
+  // („Wird geprüft …“, „Wird zusammengeführt …“, danach ✓ oder ✗ mit Grund).
   async _zusammenfuehren(el) {
     const schluessel = el.dataset.gruppe || "";
     const trenn = schluessel.lastIndexOf(":");
@@ -2973,26 +2979,28 @@ class PebsStromWasserKarte extends HTMLElement {
     const ziel = g.find((x) => String(x.id) === wahl) || g[0];
     const andere = g.filter((x) => x !== ziel);
     if (!andere.length) return undefined;
-    const dok = (n) => `${n} ${n === 1 ? "Dokument" : "Dokumente"}`;
-    const satz = { korrespondent: "den Korrespondenten", typ: "den Dokumenttyp", tag: "den Tag" }[ziel.art] || "den Eintrag";
-    const namen = andere.map((x) => `„${x.name}“`).join(" und ");
-    const frage = `${andere.map((x) => `„${x.name}“ (${dok(x.anzahl)})`).join(" und ")} in „${ziel.name}“ zusammenführen?\n\n`
-      + `Die Dokumente bekommen ${satz} „${ziel.name}“, danach ${andere.length === 1 ? "wird" : "werden"} ${namen} in Paperless gelöscht.`;
+    const daten = { art: ziel.art, von: andere.map((x) => `#${x.id}`), nach: `#${ziel.id}` };
+    const dienst = async (probelauf) => {
+      const r = await this._hass.callWS({ type: "call_service", domain: DOMAIN, service: "paperless_zusammenfuehren", service_data: { ...daten, probelauf }, return_response: true });
+      return r?.response || r || {};
+    };
+    let plan = null;
+    await this._sp.speichern(el, async () => {
+      plan = await dienst(true); // wirft bei einem Hindernis – der Grund steht dann am Knopf
+      return null; // keine ✓-Anzeige: gleich kommt die Rückfrage
+    }, { laeuft: "Wird geprüft …", fehler: "✗ Geht so nicht" });
+    if (!plan) return undefined;
+    const liste = (xs) => (xs || []).map((t) => `• ${t}`).join("\n");
+    const frage = `${andere.map((x) => `„${x.name}“`).join(" und ")} in „${ziel.name}“ zusammenführen?\n\n`
+      + `Das passiert:\n${liste(plan.schritte)}${(plan.warnungen || []).length ? `\n\nGut zu wissen:\n${liste(plan.warnungen)}` : ""}`;
     if (!confirm(frage)) return undefined;
-    const text = el.querySelector("span");
-    el.disabled = true;
-    if (text) text.textContent = "Wird zusammengeführt …";
-    try {
-      const r = await this._hass.callWS({ type: "call_service", domain: DOMAIN, service: "paperless_zusammenfuehren", service_data: { art: ziel.art, von: andere.map((x) => `#${x.id}`), nach: `#${ziel.id}` }, return_response: true });
-      const erg = r?.response || r || {};
+    return this._sp.speichern(el, async () => {
+      const erg = await dienst(false);
+      (this._zfFertig = this._zfFertig || []).unshift(`${erg.ok ? "✓" : "✗"} ${erg.meldung || "Zusammengeführt."}`);
       await this._laden();
       this._meldung(erg.meldung || "Zusammengeführt.");
-    } catch (err) {
-      el.disabled = false;
-      if (text) text.textContent = "Zusammenführen";
-      this._meldung(`Nicht zusammengeführt: ${err?.message || err}`);
-    }
-    return undefined;
+      return erg.ok ? true : (erg.meldung || false);
+    }, { laeuft: "Wird zusammengeführt …", ok: "✓ Zusammengeführt", fehler: "✗ Nicht zusammengeführt" });
   }
 
   // ------------------------------------------------------------------ Tab: Fristen

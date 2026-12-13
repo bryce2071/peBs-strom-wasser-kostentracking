@@ -100,6 +100,7 @@ class Uebersicht:
         self.status: dict[str, Any] = {"zustand": "startet", "letzter_lauf": None, "letzter_abruf": None,
                                        "meldungen": [], "quellen": {}}
         self._sperre = asyncio.Lock()
+        self._zusammen_sperre = asyncio.Lock()  # immer nur ein Zusammenführen zur Zeit (ab 1.12.3)
         self._abmelden: list[Any] = []
 
     # ------------------------------------------------------------------ Grundlagen
@@ -661,8 +662,13 @@ class Uebersicht:
         zugang = quellen.paperless_zugang(self.hass, self.opt.get(CONF_PAPERLESS))
         if not zugang:
             raise quellen.QuellenFehler("Kein Paperless-Zugang – in den Optionen die Paperless-ngx-Integration wählen.")
-        ergebnisse = await quellen.paperless_zusammenfuehren(self.hass, zugang, art, von, nach, probelauf)
-        geaendert = not probelauf and any(e.get("geloescht") or e.get("dokumente") for e in ergebnisse)
+        if self._zusammen_sperre.locked():
+            raise quellen.QuellenFehler("Gerade läuft schon ein Zusammenführen – gleich noch einmal versuchen.")
+        async with self._zusammen_sperre:
+            aus = await quellen.paperless_zusammenfuehren(self.hass, zugang, art, von, nach, probelauf)
+        ergebnisse, gesamt = aus["ergebnisse"], aus.get("gesamt") or {}
+        # ab 1.12.3: geändert, sobald Paperless irgendetwas übernommen hat – auch wenn danach ein Schritt abbrach
+        geaendert = not probelauf and bool(gesamt.get("ausgefuehrt"))
         if geaendert:
             try:
                 inventar = await quellen.paperless_inventar(self.hass, zugang)
@@ -680,8 +686,13 @@ class Uebersicht:
                 self.hass, self.async_aktualisieren(f"Paperless: {art} zusammengeführt", holen=False),
                 f"{DOMAIN}_zusammenfuehren")
         ok = all(not e.get("fehler") and (probelauf or e.get("geloescht")) for e in ergebnisse)
-        return {"ok": ok, "art": art, "probelauf": probelauf, "ergebnisse": ergebnisse,
-                "meldung": ordnung.zusammenfassung(art, ergebnisse, probelauf)}
+        # Meldung: Gründe, die schon vorher feststanden (unbekannt, Posteingang …), dann das Gesamtergebnis
+        vorab = [f"„{e['von']}“: {e['fehler']}" for e in ergebnisse if e.get("fehler") and "von_id" not in e]
+        meldung = " ".join([*vorab, gesamt.get("text") or ""]).strip() or ordnung.zusammenfassung(art, ergebnisse,
+                                                                                                   probelauf)
+        return {"ok": ok, "art": art, "probelauf": probelauf, "ergebnisse": ergebnisse, "meldung": meldung,
+                "schritte": gesamt.get("schritte") or [], "erledigt": gesamt.get("erledigt") or [],
+                "warnungen": gesamt.get("warnungen") or []}
 
     async def async_probelauf(self, text: str, titel: str) -> dict[str, Any]:
         beleg = await self.hass.async_add_executor_job(
