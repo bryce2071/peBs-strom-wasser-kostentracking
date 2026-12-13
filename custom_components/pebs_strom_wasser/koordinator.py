@@ -151,13 +151,16 @@ class Uebersicht:
 
     # ------------------------------------------------------------------ Lauf
 
-    async def async_aktualisieren(self, grund: str, holen: bool = True, speichern: bool = True) -> dict[str, Any]:
+    async def async_aktualisieren(self, grund: str, holen: bool = True, speichern: bool = True,
+                                  uebersicht_neu: bool = False) -> dict[str, Any]:
+        """uebersicht_neu (ab 1.14.0): die Paperless-Übersicht der Ordnung sofort neu holen statt höchstens einmal am Tag
+        – beim Aktualisieren von Hand (Karte, Knopf, Dienst), damit erledigte Befunde gleich verschwinden."""
         async with self._sperre:
             meldungen: list[str] = []
             if holen:
                 self.status["zustand"] = "holt"
                 async_dispatcher_send(self.hass, SIGNAL_NEU)
-                await self._holen(meldungen)
+                await self._holen(meldungen, uebersicht_neu)
                 self.status["letzter_abruf"] = dt_util.now().isoformat(timespec="seconds")
             else:
                 meldungen = list(self.status.get("meldungen") or [])
@@ -341,12 +344,12 @@ class Uebersicht:
 
     # ------------------------------------------------------------------ Holen
 
-    async def _holen(self, meldungen: list[str]) -> None:
+    async def _holen(self, meldungen: list[str], uebersicht_neu: bool = False) -> None:
         await self._paperless(meldungen)
         await self._drive(meldungen)
         await self._finanzguru(meldungen)
         await self._mails(meldungen)
-        await self._inventar(meldungen)
+        await self._inventar(meldungen, erzwingen=uebersicht_neu)
         await self._spot(meldungen)
 
     async def _beleg(self, meta: dict[str, Any], text: str) -> dict[str, Any]:
@@ -540,13 +543,14 @@ class Uebersicht:
                                           "name": zugang.get("titel"),
                                           "relevant": sum(1 for k in belege if k.startswith("mail:"))}
 
-    async def _inventar(self, meldungen: list[str]) -> None:
-        """Paperless-Metadaten für den Bereich Ordnung (höchstens einmal am Tag)."""
+    async def _inventar(self, meldungen: list[str], erzwingen: bool = False) -> None:
+        """Paperless-Metadaten für den Bereich Ordnung – nach Zeitplan höchstens einmal am Tag, beim Aktualisieren von
+        Hand immer (``erzwingen``, ab 1.14.0)."""
         if not self.opt.get(CONF_ORDNUNG, True):
             return
         zeit = self.daten.get("inventar_zeit")
         # ab 1.12.2 gehören die Workflows dazu – eine ältere Übersicht ohne sie gleich neu holen
-        if zeit and "workflows" in (self.daten.get("inventar") or {}) \
+        if not erzwingen and zeit and "workflows" in (self.daten.get("inventar") or {}) \
                 and zeit > (dt_util.now() - dt.timedelta(hours=20)).isoformat():
             return
         zugang = quellen.paperless_zugang(self.hass, self.opt.get(CONF_PAPERLESS))

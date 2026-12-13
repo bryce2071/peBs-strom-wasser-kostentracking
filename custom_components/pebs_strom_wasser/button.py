@@ -1,4 +1,4 @@
-"""Knopf: Dokumente, Mails und Preise jetzt neu holen und alles neu auswerten."""
+"""Knopf: Dokumente, Mails, Preise und die Paperless-Übersicht jetzt neu holen und alles neu auswerten."""
 
 from __future__ import annotations
 
@@ -28,4 +28,4 @@ class Aktualisieren(ButtonEntity):
         self._attr_device_info = u.geraet_info()
 
     async def async_press(self) -> None:
-        await self.u.async_aktualisieren("Knopf", holen=True)
+        await self.u.async_aktualisieren("Knopf", holen=True, uebersicht_neu=True)

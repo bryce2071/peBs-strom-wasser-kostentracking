@@ -115,7 +115,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Dienste einmalig anmelden (sie greifen auf den geladenen Eintrag zu)."""
 
     async def _aktualisieren(call: ServiceCall) -> ServiceResponse:
-        return await _uebersicht(hass).async_aktualisieren("Dienst", holen=True)
+        # von Hand (Karte, Automation, Claude): auch die Paperless-Übersicht neu, damit erledigte Befunde verschwinden
+        return await _uebersicht(hass).async_aktualisieren("Dienst", holen=True, uebersicht_neu=True)
 
     async def _daten(call: ServiceCall) -> ServiceResponse:
         u = _uebersicht(hass)

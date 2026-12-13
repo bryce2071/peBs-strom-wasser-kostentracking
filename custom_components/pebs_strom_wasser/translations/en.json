@@ -174,7 +174,7 @@
   "services": {
     "aktualisieren": {
       "name": "Refresh",
-      "description": "Fetch documents, mails, statistics and spot prices again and evaluate."
+      "description": "Fetch documents, mails, statistics, market prices and the Paperless overview again and evaluate them."
     },
     "daten": {
       "name": "Get data",

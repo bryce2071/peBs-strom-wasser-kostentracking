@@ -174,7 +174,7 @@
   "services": {
     "aktualisieren": {
       "name": "Aktualisieren",
-      "description": "Dokumente, Mails, Statistiken und Börsenpreise neu holen und auswerten."
+      "description": "Dokumente, Mails, Statistiken, Börsenpreise und die Paperless-Übersicht neu holen und auswerten."
     },
     "daten": {
       "name": "Daten abrufen",

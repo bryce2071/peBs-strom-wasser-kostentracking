@@ -101,7 +101,7 @@ Energie-Dashboard mit Langzeitstatistik. Börsenpreise kommen von Energy-Charts 
 
 ## Dienste
 
-`aktualisieren`, `daten` (komplettes Ergebnis als Antwort; mit `bereich`, z. B. `ordnung`, nur diesen Teil – je
+`aktualisieren` (holt von Hand auch die Paperless-Übersicht neu, sonst einmal am Tag), `daten` (komplettes Ergebnis als Antwort; mit `bereich`, z. B. `ordnung`, nur diesen Teil – je
 Befund mit allen Dokumenten in `dokumente`), `tarif_eintragen`, `zaehlerstand_eintragen`,
 `abrechnung_eintragen` (Strom, Wasser, Gas, Einspeisung), `grundsteuer_eintragen` (auch: Finanzguru-Abbuchung einem
 Objekt zuordnen), `hinweis_beantworten`, `checkliste_setzen`, `probelauf` (Text testweise auslesen),
