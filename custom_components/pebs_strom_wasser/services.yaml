@@ -264,3 +264,24 @@ probelauf:
     titel:
       selector:
         text:
+paperless_zusammenfuehren:
+  fields:
+    art:
+      required: true
+      selector:
+        select:
+          options: [korrespondent, typ, tag]
+    von:
+      required: true
+      example: "Stadtwerk Musterstadt"
+      selector:
+        text:
+          multiple: true
+    nach:
+      required: true
+      example: "Stadtwerke Musterstadt"
+      selector:
+        text:
+    probelauf:
+      selector:
+        boolean:

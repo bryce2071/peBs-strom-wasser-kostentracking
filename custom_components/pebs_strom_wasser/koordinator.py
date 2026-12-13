@@ -19,7 +19,7 @@ from homeassistant.helpers.event import async_call_later, async_track_time_inter
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import ablageorte, auslesen, finanzguru, gesamt, markt, quellen
+from . import ablageorte, auslesen, finanzguru, gesamt, markt, ordnung, quellen
 from .const import (
     DRIVE_THEMEN,
     ZWISCHENSPEICHERN_JE,
@@ -650,6 +650,27 @@ class Uebersicht:
                             "zeit": dt_util.now().isoformat(timespec="seconds")}
         await self.async_aktualisieren("Checkliste", holen=False)
         return {"punkt": punkt, "eintrag": liste.get(punkt)}
+
+    async def async_zusammenfuehren(self, art: str, von: list[str], nach: str, probelauf: bool = False
+                                    ) -> dict[str, Any]:
+        """Paperless-Ordnung: fast gleiche Einträge zusammenführen (ab 1.12.0) – schreibt in Paperless, nur auf Wunsch.
+
+        Danach wird die Paperless-Übersicht sofort neu geholt, damit der Befund aus der Karte verschwindet."""
+        zugang = quellen.paperless_zugang(self.hass, self.opt.get(CONF_PAPERLESS))
+        if not zugang:
+            raise quellen.QuellenFehler("Kein Paperless-Zugang – in den Optionen die Paperless-ngx-Integration wählen.")
+        ergebnisse = await quellen.paperless_zusammenfuehren(self.hass, zugang, art, von, nach, probelauf)
+        geaendert = not probelauf and any(e.get("geloescht") or e.get("dokumente") for e in ergebnisse)
+        if geaendert:
+            try:
+                self.daten["inventar"] = await quellen.paperless_inventar(self.hass, zugang)
+                self.daten["inventar_zeit"] = dt_util.now().isoformat(timespec="seconds")
+            except (quellen.QuellenFehler, TimeoutError, OSError) as err:
+                _LOGGER.warning("Paperless-Übersicht nach dem Zusammenführen nicht neu geholt: %s", err)
+            await self.async_aktualisieren(f"Paperless: {art} zusammengeführt", holen=False)
+        ok = all(not e.get("fehler") and (probelauf or e.get("geloescht")) for e in ergebnisse)
+        return {"ok": ok, "art": art, "probelauf": probelauf, "ergebnisse": ergebnisse,
+                "meldung": ordnung.zusammenfassung(art, ergebnisse, probelauf)}
 
     async def async_probelauf(self, text: str, titel: str) -> dict[str, Any]:
         beleg = await self.hass.async_add_executor_job(

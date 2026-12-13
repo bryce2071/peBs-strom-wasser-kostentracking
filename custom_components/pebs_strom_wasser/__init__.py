@@ -4,7 +4,8 @@ Liest Rechnungen, Verträge und Bescheide aus Paperless-ngx und Synology Drive (
 Finanzguru-Vorschau per IMAP, Verbrauch und Erzeugung aus den Statistiken des Energie-Dashboards und
 Börsenstrompreise für die Simulation eines dynamischen Tarifs. Daraus entstehen Verträge mit Fristen, Kosten je
 Jahr, Prognosen, Hinweise mit Ersparnis und ein Kalender. Die Karte ``custom:pebs-strom-wasser-karte`` wird
-automatisch auf allen Dashboards geladen.
+automatisch auf allen Dashboards geladen. In Paperless geschrieben wird nur beim Zusammenführen fast gleicher Einträge
+(Dienst ``paperless_zusammenfuehren``, ab 1.12.0).
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
@@ -34,12 +35,15 @@ from .const import (
     DIENST_PROBELAUF,
     DIENST_TARIF,
     DIENST_ZAEHLER,
+    DIENST_ZUSAMMENFUEHREN,
     DOMAIN,
     KARTE_URL,
+    ORDNUNG_ARTEN,
     SPARTEN,
     STATIC_URL,
 )
 from .koordinator import Uebersicht
+from .quellen import QuellenFehler
 
 PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.CALENDAR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -79,6 +83,12 @@ SCHEMA_ANTWORT = vol.Schema({vol.Required("hinweis_id"): cv.string, vol.Required
 SCHEMA_CHECKLISTE = vol.Schema({vol.Required("punkt"): cv.string, vol.Required("status"): vol.In(CHECKLISTE_STATUS),
                                 vol.Optional("notiz"): cv.string})
 SCHEMA_PROBE = vol.Schema({vol.Required("text"): cv.string, vol.Optional("titel", default=""): cv.string})
+SCHEMA_ZUSAMMEN = vol.Schema({
+    vol.Required("art"): vol.In(ORDNUNG_ARTEN),
+    vol.Required("von"): vol.All(cv.ensure_list, [cv.string], vol.Length(min=1)),
+    vol.Required("nach"): cv.string,
+    vol.Optional("probelauf", default=False): cv.boolean,
+})
 
 
 def _uebersicht(hass: HomeAssistant) -> Uebersicht:
@@ -154,6 +164,21 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def _probelauf(call: ServiceCall) -> ServiceResponse:
         return await _uebersicht(hass).async_probelauf(call.data["text"], call.data.get("titel") or "")
 
+    async def _zusammenfuehren(call: ServiceCall) -> ServiceResponse:
+        """Schreibt in Paperless – deshalb nur für Administratoren (Automationen ohne Benutzer dürfen)."""
+        if call.context.user_id:
+            benutzer = await hass.auth.async_get_user(call.context.user_id)
+            if benutzer is None or not benutzer.is_admin:
+                raise Unauthorized(context=call.context)
+        try:
+            erg = await _uebersicht(hass).async_zusammenfuehren(call.data["art"], call.data["von"], call.data["nach"],
+                                                               call.data["probelauf"])
+        except QuellenFehler as err:
+            raise HomeAssistantError(str(err)) from err
+        if not erg["ok"] and all(e.get("fehler") for e in erg["ergebnisse"]):
+            raise HomeAssistantError(erg["meldung"])
+        return erg
+
     def anmelden(name: str, funktion: Any, schema: vol.Schema | None, antwort: SupportsResponse) -> None:
         hass.services.async_register(DOMAIN, name, funktion, schema=schema, supports_response=antwort)
 
@@ -167,6 +192,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     anmelden(DIENST_ANTWORT, _antwort, SCHEMA_ANTWORT, optional)
     anmelden(DIENST_CHECKLISTE, _checkliste, SCHEMA_CHECKLISTE, optional)
     anmelden(DIENST_PROBELAUF, _probelauf, SCHEMA_PROBE, SupportsResponse.ONLY)
+    anmelden(DIENST_ZUSAMMENFUEHREN, _zusammenfuehren, SCHEMA_ZUSAMMEN, optional)
     return True
 
 

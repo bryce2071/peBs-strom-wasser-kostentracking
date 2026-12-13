@@ -2,7 +2,8 @@
 
 Es werden keine eigenen Zugangsdaten gespeichert – die Integration nutzt die Zugänge der vorhandenen Integrationen
 Paperless-ngx, WebDAV und IMAP. Alles wird nur gelesen (Mails mit BODY.PEEK und ``readonly``, nichts wird verschoben
-oder als gelesen markiert).
+oder als gelesen markiert). Einzige Ausnahme: ``paperless_zusammenfuehren`` (ab 1.12.0) schreibt in Paperless – nur auf
+ausdrücklichen Wunsch (Knopf „Zusammenführen“ in der Paperless-Ordnung oder Dienstaufruf).
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from . import finanzguru
+from . import finanzguru, ordnung
 from .const import (
     DRIVE_ENDUNGEN,
     DRIVE_MAX_DATEIEN,
@@ -180,6 +181,68 @@ async def paperless_inventar(hass: HomeAssistant, zugang: dict[str, Any]) -> dic
         "speicherpfade": await liste("storage_paths", ("id", "name", "document_count")),
         "ansichten": await liste("saved_views", ("id", "name")),
     }
+
+
+async def _senden(session: Any, methode: str, url: str, kopf: dict[str, str], daten: Any = None) -> Any:
+    async with asyncio.timeout(ZEITLIMIT_S):
+        async with session.request(methode, url, headers=kopf, json=daten) as antwort:
+            if antwort.status in (401, 403):
+                raise QuellenFehler(f"Paperless erlaubt die Änderung nicht ({antwort.status}) – Rechte des Tokens "
+                                    f"prüfen.")
+            if antwort.status >= 400:
+                text = re.sub(r"\s+", " ", (await antwort.text())[:200]).strip()
+                raise QuellenFehler(f"Paperless antwortet mit Fehler {antwort.status}{f': {text}' if text else ''}.")
+            if antwort.status == 204:
+                return None
+            return await antwort.json(content_type=None)
+
+
+async def paperless_zusammenfuehren(hass: HomeAssistant, zugang: dict[str, Any], art: str, von: list[str],
+                                    nach: str, probelauf: bool = False) -> list[dict[str, Any]]:
+    """Fast gleiche Einträge zusammenführen: alle Dokumente von „von“ bekommen „nach“, danach wird „von“ gelöscht.
+
+    Die einzige Stelle, an der die Integration in Paperless schreibt – nur auf ausdrücklichen Wunsch. Gelöscht wird erst,
+    wenn kein Dokument mehr den alten Eintrag hat. Ein Ergebnis je Wert in ``von`` (Fehler stehen unter „fehler“).
+    """
+    import aiohttp  # noqa: PLC0415
+
+    pfad, filter_, _satz = ordnung.ARTEN[art]
+    session = async_get_clientsession(hass, verify_ssl=zugang["ssl"])
+    kopf = _kopf(zugang)
+    objekte = await _alle(session, zugang, pfad, None, 5000)
+    try:
+        ziel = ordnung.objekt_finden(objekte, nach)
+    except ordnung.OrdnungsFehler as err:
+        raise QuellenFehler(str(err)) from err
+
+    async def dokumente(objekt_id: int) -> list[int]:
+        roh = await _alle(session, zugang, "documents", {filter_: objekt_id, "fields": "id"}, 50000)
+        return sorted({int(d["id"]) for d in roh})
+
+    ergebnisse: list[dict[str, Any]] = []
+    for wert in von:
+        erg: dict[str, Any] = {"art": art, "von": str(wert), "nach": ziel["name"], "nach_id": ziel["id"]}
+        try:
+            quelle = ordnung.objekt_finden(objekte, wert)
+            ordnung.zusammenfuehren_pruefen(art, quelle, ziel)
+            erg.update({"von": quelle["name"], "von_id": quelle["id"], "geloescht": False})
+            ids = await dokumente(quelle["id"])
+            erg["dokumente"] = len(ids)
+            if not probelauf:
+                for auftrag in ordnung.bulk_auftraege(art, ids, quelle["id"], ziel["id"]):
+                    await _senden(session, "POST", f"{zugang['url']}/api/documents/bulk_edit/", kopf, auftrag)
+                rest = await dokumente(quelle["id"]) if ids else []
+                if rest:
+                    erg["rest"] = len(rest)
+                else:
+                    await _senden(session, "DELETE", f"{zugang['url']}/api/{pfad}/{quelle['id']}/", kopf)
+                    erg["geloescht"] = True
+        except (ordnung.OrdnungsFehler, QuellenFehler) as err:
+            erg["fehler"] = str(err)
+        except (TimeoutError, OSError, aiohttp.ClientError) as err:
+            erg["fehler"] = f"Paperless nicht erreichbar ({err or type(err).__name__})."
+        ergebnisse.append(erg)
+    return ergebnisse
 
 
 # ---------------------------------------------------------------- Synology Drive über WebDAV

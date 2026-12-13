@@ -1,6 +1,7 @@
 """Ordnung in Paperless: zählen, auseinandernehmen, Lücken und Unordnung finden, Vorschläge machen.
 
-Grundlage sind nur die Metadaten (Titel, Datum, Korrespondent, Typ, Tags) – keine Inhalte.
+Grundlage sind nur die Metadaten (Titel, Datum, Korrespondent, Typ, Tags) – keine Inhalte. Dazu die reine Logik fürs
+Zusammenführen fast gleicher Einträge (ab 1.12.0): Eintrag finden, prüfen, Aufträge für Paperless, Rückmeldung.
 """
 
 from __future__ import annotations
@@ -16,6 +17,17 @@ DATEINAME = re.compile(r"^(?:\d{4}-\d{2}-\d{2}[ _]\d{2}[-_]\d{2}(?:[-_]\d{2})?|i
 SENSIBEL = re.compile(r"passw|kennw|zugangsdaten|\bpin\b|\btan\b|login", re.I)
 SYNONYME = {"pv": "photovoltaik", "photovoltaikanlage": "photovoltaik", "solaranlage": "photovoltaik",
             "eauto": "elektroauto", "emobilitaet": "elektroauto", "kfz": "auto", "pkw": "auto"}
+# Zusammenführen: Art → (Pfad in der Paperless-API, Filter für deren Dokumente, Satzteil für die Rückmeldung)
+ARTEN = {
+    "korrespondent": ("correspondents", "correspondent__id", "den Korrespondenten"),
+    "typ": ("document_types", "document_type__id", "den Dokumenttyp"),
+    "tag": ("tags", "tags__id__all", "den Tag"),
+}
+BULK_JE = 200
+
+
+class OrdnungsFehler(ValueError):
+    """Zusammenführen geht so nicht (Eintrag fehlt, ist nicht eindeutig oder darf nicht weg)."""
 
 
 def _norm(name: str) -> str:
@@ -88,12 +100,13 @@ def analysieren(inv: dict[str, Any], heute_iso: str) -> dict[str, Any]:
                 and dk not in doppelt]
     leere_tags = [t for t in tags.values() if not tag_zahl.get(t["id"]) and not t.get("is_inbox_tag")]
     leere_typen = [t for t in typen.values() if not je_typ.get(t["name"])]
-    aehnl_tags = aehnliche([{"id": t["id"], "name": t["name"], "anzahl": tag_zahl.get(t["id"], 0)}
+    # Kennung und Art je Eintrag: damit führt die Karte die Gruppe zusammen (ab 1.12.0)
+    aehnl_tags = aehnliche([{"id": t["id"], "name": t["name"], "anzahl": tag_zahl.get(t["id"], 0), "art": "tag"}
                             for t in tags.values()])
-    aehnl_typen = aehnliche([{"id": t["id"], "name": t["name"], "anzahl": je_typ.get(t["name"], 0)}
+    aehnl_typen = aehnliche([{"id": t["id"], "name": t["name"], "anzahl": je_typ.get(t["name"], 0), "art": "typ"}
                              for t in typen.values()])
-    aehnl_korr = aehnliche([{"id": k["id"], "name": k["name"], "anzahl": je_korr.get(k["name"], 0)}
-                            for k in korr.values()])
+    aehnl_korr = aehnliche([{"id": k["id"], "name": k["name"], "anzahl": je_korr.get(k["name"], 0),
+                             "art": "korrespondent"} for k in korr.values()])
     sensibel_typen = [t for t in typen.values() if SENSIBEL.search(t["name"])]
     sensibel_tags = [t for t in tags.values() if SENSIBEL.search(t["name"])]
     sensibel_docs = [dk for dk in docs if SENSIBEL.search(dk.get("title") or "")
@@ -127,17 +140,17 @@ def analysieren(inv: dict[str, Any], heute_iso: str) -> dict[str, Any]:
     befund("ohne_korr", "Ohne Korrespondent", "Absender fehlt – Auswertungen je Versorger/Versicherer bleiben "
            "lückenhaft.", ohne_korr, "niedrig", [ref(x) for x in ohne_korr])
     befund("ohne_tag", "Ohne Tag", "Dokumente ganz ohne Tag.", ohne_tag, "niedrig", [ref(x) for x in ohne_tag])
+    def gruppen(gs: list[list[dict[str, Any]]]) -> list[list[dict[str, Any]]]:
+        return [[{"name": x["name"], "anzahl": x["anzahl"], "id": x["id"], "art": x["art"]} for x in g] for g in gs]
+
     if aehnl_tags:
         befunde.append({"id": "ordnung_aehnliche_tags", "titel": "Fast gleiche Tags",
                         "text": "Diese Tags meinen wohl dasselbe – zusammenlegen spart Pflegeaufwand.",
-                        "anzahl": len(aehnl_tags), "schwere": "niedrig",
-                        "gruppen": [[{"name": x["name"], "anzahl": x["anzahl"]} for x in g] for g in aehnl_tags]})
+                        "anzahl": len(aehnl_tags), "schwere": "niedrig", "gruppen": gruppen(aehnl_tags)})
     if aehnl_typen or aehnl_korr:
         befunde.append({"id": "ordnung_aehnliche_namen", "titel": "Fast gleiche Typen oder Korrespondenten",
                         "text": "Doppelte Schreibweisen zusammenführen.", "anzahl": len(aehnl_typen) + len(aehnl_korr),
-                        "schwere": "niedrig",
-                        "gruppen": [[{"name": x["name"], "anzahl": x["anzahl"]} for x in g]
-                                    for g in aehnl_typen + aehnl_korr]})
+                        "schwere": "niedrig", "gruppen": gruppen(aehnl_typen + aehnl_korr)})
     if leere_tags or leere_typen:
         befunde.append({"id": "ordnung_leer", "titel": "Unbenutzte Tags und Typen",
                         "text": "Werden von keinem Dokument genutzt – löschen oder bewusst behalten.",
@@ -174,3 +187,66 @@ def analysieren(inv: dict[str, Any], heute_iso: str) -> dict[str, Any]:
         "befunde": befunde, "vorschlaege": vorschlaege,
         "ordnungsgrad": round(100 * (1 - (len(ohne_typ) + len(ohne_korr) + len(dateinamen)) / max(1, 3 * len(docs)))),
     }
+
+
+# ---------------------------------------------------------------- Zusammenführen (ab 1.12.0)
+
+def objekt_finden(objekte: list[dict[str, Any]], wert: Any) -> dict[str, Any]:
+    """Eintrag zu „#12“ (Kennung) oder einem Namen – erst genau, sonst ohne Groß-/Kleinschreibung, wenn eindeutig."""
+    w = str(wert if wert is not None else "").strip()
+    if re.fullmatch(r"#\d+", w):
+        treffer = [o for o in objekte if str(o.get("id")) == w[1:]]
+    else:
+        treffer = [o for o in objekte if str(o.get("name") or "") == w] or \
+                  [o for o in objekte if str(o.get("name") or "").casefold() == w.casefold()]
+    if not w or not treffer:
+        raise OrdnungsFehler(f"„{w}“ gibt es in Paperless nicht (mehr).")
+    if len(treffer) > 1:
+        raise OrdnungsFehler(f"„{w}“ ist nicht eindeutig – bitte mit Kennung angeben (#{treffer[0].get('id')} …).")
+    return treffer[0]
+
+
+def zusammenfuehren_pruefen(art: str, quelle: dict[str, Any], ziel: dict[str, Any]) -> None:
+    if art not in ARTEN:
+        raise OrdnungsFehler(f"Unbekannte Art „{art}“ – korrespondent, typ oder tag.")
+    if str(quelle.get("id")) == str(ziel.get("id")):
+        raise OrdnungsFehler(f"„{ziel.get('name')}“ soll bleiben – zum Zusammenführen einen anderen Eintrag wählen.")
+    if art == "tag" and quelle.get("is_inbox_tag") and not ziel.get("is_inbox_tag"):
+        raise OrdnungsFehler(f"„{quelle.get('name')}“ ist der Posteingangs-Tag und wird nicht gelöscht – "
+                             f"ihn stattdessen behalten.")
+
+
+def bulk_auftraege(art: str, dok_ids: list[int], quelle_id: int, ziel_id: int, je: int = BULK_JE
+                   ) -> list[dict[str, Any]]:
+    """Aufträge für ``POST /api/documents/bulk_edit/`` – je höchstens ``je`` Dokumente."""
+    teile = [dok_ids[i:i + je] for i in range(0, len(dok_ids), je)]
+    if art == "tag":
+        return [{"documents": t, "method": "modify_tags",
+                 "parameters": {"add_tags": [ziel_id], "remove_tags": [quelle_id]}} for t in teile]
+    methode, feld = {"korrespondent": ("set_correspondent", "correspondent"),
+                     "typ": ("set_document_type", "document_type")}[art]
+    return [{"documents": t, "method": methode, "parameters": {feld: ziel_id}} for t in teile]
+
+
+def zusammenfassung(art: str, ergebnisse: list[dict[str, Any]], probelauf: bool = False) -> str:
+    """Rückmeldung in einem Satz je zusammengeführtem Eintrag."""
+    satz = ARTEN.get(art, ("", "", "den Eintrag"))[2]
+    teile = []
+    for e in ergebnisse:
+        von, nach = e.get("von") or "?", e.get("nach") or "?"
+        if e.get("fehler"):
+            teile.append(f"„{von}“: {e['fehler']}")
+            continue
+        n = int(e.get("dokumente") or 0)
+        dok = f"{n} Dokument" if n == 1 else f"{n} Dokumente"
+        if probelauf:
+            teile.append(f"Probelauf: {dok} {'würde' if n == 1 else 'würden'} {satz} „{nach}“ bekommen, danach würde "
+                         f"„{von}“ gelöscht." if n else f"Probelauf: „{von}“ hat keine Dokumente und würde gelöscht.")
+        elif e.get("geloescht"):
+            teile.append(f"{dok} {'hat' if n == 1 else 'haben'} jetzt {satz} „{nach}“, „{von}“ ist gelöscht." if n
+                         else f"„{von}“ hatte keine Dokumente und ist gelöscht.")
+        else:
+            rest = int(e.get("rest") or 0)
+            teile.append(f"„{von}“: {rest} {'Dokument ließ' if rest == 1 else 'Dokumente ließen'} sich nicht umstellen – "
+                         f"„{von}“ bleibt deshalb stehen.")
+    return " ".join(teile)

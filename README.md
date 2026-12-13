@@ -45,8 +45,10 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
   Versorgungsfreibetrag, Familienheim, 90-%-Ansatz und Härteausgleich.
 - **Paperless-Ordnung** (eigene Karte): Paperless durchgezählt (je Jahr, Monat, Typ, Korrespondent) mit Befunden:
   Zugangsdaten als Dokument, Posteingang, unplausible Daten, Titel wie Dateinamen, mögliche Doppel, fehlende
-  Typen/Korrespondenten/Tags, fast gleiche Tags. Wichtige Befunde lassen sich als erledigt, ignoriert oder mit Notiz
-  beantworten.
+  Typen/Korrespondenten/Tags, fast gleiche Tags, Typen und Korrespondenten. Wichtige Befunde lassen sich als erledigt,
+  ignoriert oder mit Notiz beantworten. **Zusammenführen** (ab 1.12.0): Fast gleiche Schreibweisen lassen sich mit
+  einem Knopf zusammenlegen – nach Rückfrage bekommen alle Dokumente den Eintrag, der bleibt, und die anderen werden in
+  Paperless gelöscht (erst, wenn kein Dokument sie mehr hat; der Posteingangs-Tag nie). Nur für Administratoren.
 - **Hinweise und Fristen:** jeder Hinweis mit Quelle und lässt sich als erledigt, ignoriert oder mit Notiz
   beantworten; alle Fristen auch im Kalender `calendar.pebs_strom_wasser_fristen`. Die Haus-Karte zeigt und zählt nur
   Hinweise zu Strom, Heizung & PV, Wasser, Grundsteuer und Abgaben – die zu Erbe & Vorsorge und Paperless stehen in
@@ -96,13 +98,17 @@ Energie-Dashboard mit Langzeitstatistik. Börsenpreise kommen von Energy-Charts 
 
 `aktualisieren`, `daten` (komplettes Ergebnis als Antwort), `tarif_eintragen`, `zaehlerstand_eintragen`,
 `abrechnung_eintragen` (Strom, Wasser, Gas, Einspeisung), `grundsteuer_eintragen` (auch: Finanzguru-Abbuchung einem
-Objekt zuordnen), `hinweis_beantworten`, `checkliste_setzen`, `probelauf` (Text testweise auslesen).
+Objekt zuordnen), `hinweis_beantworten`, `checkliste_setzen`, `probelauf` (Text testweise auslesen),
+`paperless_zusammenfuehren` (fast gleiche Korrespondenten, Dokumenttypen oder Tags zusammenführen: `art`
+`korrespondent`/`typ`/`tag`, `von` eine oder mehrere Schreibweisen, `nach` der Eintrag, der bleibt – Name oder
+Kennung wie `#12` –, `probelauf` zeigt nur, was passieren würde; nur für Administratoren).
 
 ## Datenschutz
 
 Alles bleibt in Home Assistant (`.storage/pebs_strom_wasser.*`). Gespeichert werden die ausgelesenen Fakten, nicht
-die Dokumenttexte. Paperless, WebDAV und IMAP werden nur gelesen (Mails mit `BODY.PEEK`); die Integration speichert
-keine Zugangsdaten, sondern nutzt die vorhandenen Integrationen. Vorsorgedokumente werden nur an Titel und
+die Dokumenttexte. Paperless, WebDAV und IMAP werden nur gelesen (Mails mit `BODY.PEEK`) – einzige Ausnahme ist das
+Zusammenführen in der Paperless-Ordnung, das nur auf ausdrücklichen Wunsch in Paperless schreibt. Die Integration
+speichert keine Zugangsdaten, sondern nutzt die vorhandenen Integrationen. Vorsorgedokumente werden nur an Titel und
 Überschrift erkannt, ihr Inhalt wird nicht ausgewertet. Vom Finanzguru-Export wird nur die Auswertung gespeichert
 (Summen, Raten, Anbieter), keine einzelnen Buchungen; IBANs und Kontonummern werden gar nicht erst gelesen. Das
 Repository enthält nur erfundene Beispieldaten.

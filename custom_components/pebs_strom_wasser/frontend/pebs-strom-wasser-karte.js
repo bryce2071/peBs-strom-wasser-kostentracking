@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.11.0";
+const VERSION = "1.12.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
@@ -1999,7 +1999,7 @@ class PebsStromWasserKarte extends HTMLElement {
         <div class="meldung" hidden></div>
         <div class="inhalt">${d && d.kennzahlen ? this._hilfeTab(this._tab) : ""}${inhalt}</div>
         <div class="tooltip" hidden></div>
-        <div class="fuss">${{ vorsorge: "Sachliche Übersicht mit Quellen – keine Rechts- oder Steuerberatung", ordnung: "Nur gezählt und gelesen – in Paperless wird nichts geändert" }[this._karte] || "Sachliche Übersicht mit Quellen – keine Rechts-, Steuer- oder Energieberatung"} · peBs Strom &amp; Wasser v${VERSION}</div>
+        <div class="fuss">${{ vorsorge: "Sachliche Übersicht mit Quellen – keine Rechts- oder Steuerberatung", ordnung: "Gezählt und gelesen – geändert wird in Paperless nur, was du beim Zusammenführen bestätigst" }[this._karte] || "Sachliche Übersicht mit Quellen – keine Rechts-, Steuer- oder Energieberatung"} · peBs Strom &amp; Wasser v${VERSION}</div>
       </ha-card>`;
     this._verdrahten();
   }
@@ -2114,7 +2114,8 @@ class PebsStromWasserKarte extends HTMLElement {
       ordnung: [
         "Paperless durchgezählt – je Jahr, Monat, Typ und Korrespondent – mit dem Ordnungsgrad.",
         "<b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> unter jedem Befund und unter den Vorschlägen.",
-        "Befunde und Vorschläge: Zugangsdaten als Dokument, volle Posteingänge, unplausible Daten, Titel wie Dateinamen, mögliche Doppel, fehlende Typen, Korrespondenten oder Tags, fast gleiche Tags. Geändert wird in Paperless nichts.",
+        "Befunde und Vorschläge: Zugangsdaten als Dokument, volle Posteingänge, unplausible Daten, Titel wie Dateinamen, mögliche Doppel, fehlende Typen, Korrespondenten oder Tags, fast gleiche Tags, Typen und Korrespondenten. Geändert wird in Paperless nur, was du beim Zusammenführen bestätigst.",
+        "<b>Neu in 1.12 – Zusammenführen:</b> Unter „Fast gleiche Tags“ und „Fast gleiche Typen oder Korrespondenten“ steht bei jeder Gruppe, welcher Eintrag bleibt – vorgeschlagen ist der mit den meisten Dokumenten, die Auswahl davor ändert das. „Zusammenführen“ fragt noch einmal nach; dann bekommen alle Dokumente der anderen Schreibweisen den Eintrag, der bleibt, und die anderen werden in Paperless gelöscht – erst, wenn kein Dokument sie mehr hat. Der Posteingangs-Tag wird nie gelöscht. Danach holt die Karte die Paperless-Übersicht sofort neu, der Befund verschwindet. Nur für Administratoren; für Automationen und Claude gibt es den Dienst <code>pebs_strom_wasser.paperless_zusammenfuehren</code> (mit Probelauf).",
         "<b>Neu in 1.11 – eigene Karte:</b> Die Paperless-Ordnung war bisher der Bereich „Ordnung“ der Karte Strom &amp; Wasser und steht jetzt für sich: Karte „peBs Paperless-Ordnung“ (<code>type: custom:pebs-paperless-ordnung-karte</code>), im Dashboard Persönlicher Assistent als eigener Tab „Paperless-Ordnung“ neben „Ordnerstruktur“. Die wichtigen Befunde – etwa Zugangsdaten als Dokument – stehen nicht mehr in „Das Wichtigste jetzt“ von Strom &amp; Wasser. <b>Erledigt</b>, <b>Ignorieren</b> und <b>Notiz</b> gibt es jetzt direkt unter diesen Befunden; ein erledigter oder ignorierter Befund wird blass, „Zurücksetzen“ holt ihn zurück.",
       ],
       fristen: [
@@ -2182,6 +2183,7 @@ class PebsStromWasserKarte extends HTMLElement {
       if (notiz) daten.notiz = notiz;
       return mitRueckmeldung("checkliste_setzen", daten);
     }
+    if (a === "zusammenfuehren") return this._zusammenfuehren(el);
     if (a === "loeschen") {
       if (!confirm("Eintrag löschen?")) return undefined;
       return this._dienst(el.dataset.dienst, { loeschen: el.dataset.id });
@@ -2939,11 +2941,57 @@ class PebsStromWasserKarte extends HTMLElement {
     const hinweise = new Map((this._d.hinweise || []).filter((h) => h.bereich === "ordnung").map((h) => [h.id, h]));
     teil += `<h3>Was sich aufräumen lässt</h3>${(o.befunde || []).map((b) => { const h = hinweise.get(b.id); return `<div class="befund${h && !h.offen ? " erledigt" : ""}"><div class="b-kopf">${this._schwere(b.schwere)}<b>${esc(b.titel)}</b><span class="chip">${b.anzahl}</span></div><p>${esc(b.text)}</p>
         ${(b.beispiele || []).length ? `<div class="klein">${b.beispiele.map((x) => (x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.titel || x.id)}</a>` : esc(x.titel))).join(" · ")}${b.anzahl > b.beispiele.length ? ` … (+${b.anzahl - b.beispiele.length})` : ""}</div>` : ""}
-        ${(b.gruppen || []).length ? `<ul class="klein">${b.gruppen.map((g) => `<li>${g.map((x) => `${esc(x.name)} (${x.anzahl})`).join(" ≈ ")}</li>`).join("")}</ul>` : ""}
+        ${(b.gruppen || []).length ? `<ul class="klein gruppen">${b.gruppen.map((g, i) => this._gruppe(b, g, i)).join("")}</ul>` : ""}
         ${(b.namen || []).length ? `<div class="klein">${b.namen.map(esc).join(", ")}</div>` : ""}${h ? this._antwortText(h) : ""}${this._bereichWg(`ordnung:${b.titel}`, `Paperless aufräumen: ${b.titel}`, ".befund")}${h ? this._antwortKnoepfe(h) : ""}</div>`; }).join("") || `<div class="leer klein">Alles ordentlich.</div>`}
       <h3>Vorschläge</h3><ul class="tipps">${(o.vorschlaege || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
       ${(o.vorschlaege || []).length ? PebsWeitergeben.knoepfe(this, { id: "ordnung:vorschlaege", titel: "Paperless aufräumen: Vorschläge", text: o.vorschlaege.map((t) => `• ${t}`).join("\n"), quelle: HERKUNFT, tags: ["Ordnung"] }) : ""}`;
     return teil;
+  }
+
+  // Fast gleiche Einträge: Zeile mit Auswahl „… behalten“ und Knopf „Zusammenführen“ (ab 1.12.0). Vorgeschlagen wird
+  // der Eintrag mit den meisten Dokumenten. Ohne Kennungen (alte Daten) nur die Zeile.
+  _gruppe(b, g, i) {
+    const zeile = g.map((x) => `${esc(x.name)} (${x.anzahl})`).join(" ≈ ");
+    const art = g[0]?.art;
+    const ARTNAME = { korrespondent: "Korrespondent", typ: "Dokumenttyp", tag: "Tag" };
+    if (!ARTNAME[art] || g.some((x) => x.id === undefined || x.id === null)) return `<li>${zeile}</li>`;
+    const ziel = g.reduce((a, x) => (x.anzahl > a.anzahl ? x : a), g[0]);
+    const schluessel = `${b.id}:${i}`;
+    return `<li>${b.id === "ordnung_aehnliche_tags" ? "" : `${ARTNAME[art]}: `}${zeile}
+      <div class="zusammen"><select data-ziel="${esc(schluessel)}" title="Dieser Eintrag bleibt, die anderen gehen in ihm auf">${g.map((x) => `<option value="${esc(String(x.id))}"${x === ziel ? " selected" : ""}>${esc(x.name)} behalten</option>`).join("")}</select>
+      <button class="knopf flach" data-aktion="zusammenfuehren" data-gruppe="${esc(schluessel)}" title="Dokumente umstellen und die übrigen Schreibweisen in Paperless löschen"><ha-icon icon="mdi:call-merge"></ha-icon><span>Zusammenführen</span></button></div></li>`;
+  }
+
+  async _zusammenfuehren(el) {
+    const schluessel = el.dataset.gruppe || "";
+    const trenn = schluessel.lastIndexOf(":");
+    const befund = (this._d.ordnung?.befunde || []).find((x) => x.id === schluessel.slice(0, trenn));
+    const g = befund?.gruppen?.[Number(schluessel.slice(trenn + 1))];
+    if (!g || !g.length) return undefined;
+    const wahl = this.shadowRoot.querySelector(`select[data-ziel="${CSS.escape(schluessel)}"]`)?.value;
+    const ziel = g.find((x) => String(x.id) === wahl) || g[0];
+    const andere = g.filter((x) => x !== ziel);
+    if (!andere.length) return undefined;
+    const dok = (n) => `${n} ${n === 1 ? "Dokument" : "Dokumente"}`;
+    const satz = { korrespondent: "den Korrespondenten", typ: "den Dokumenttyp", tag: "den Tag" }[ziel.art] || "den Eintrag";
+    const namen = andere.map((x) => `„${x.name}“`).join(" und ");
+    const frage = `${andere.map((x) => `„${x.name}“ (${dok(x.anzahl)})`).join(" und ")} in „${ziel.name}“ zusammenführen?\n\n`
+      + `Die Dokumente bekommen ${satz} „${ziel.name}“, danach ${andere.length === 1 ? "wird" : "werden"} ${namen} in Paperless gelöscht.`;
+    if (!confirm(frage)) return undefined;
+    const text = el.querySelector("span");
+    el.disabled = true;
+    if (text) text.textContent = "Wird zusammengeführt …";
+    try {
+      const r = await this._hass.callWS({ type: "call_service", domain: DOMAIN, service: "paperless_zusammenfuehren", service_data: { art: ziel.art, von: andere.map((x) => `#${x.id}`), nach: `#${ziel.id}` }, return_response: true });
+      const erg = r?.response || r || {};
+      await this._laden();
+      this._meldung(erg.meldung || "Zusammengeführt.");
+    } catch (err) {
+      el.disabled = false;
+      if (text) text.textContent = "Zusammenführen";
+      this._meldung(`Nicht zusammengeführt: ${err?.message || err}`);
+    }
+    return undefined;
   }
 
   // ------------------------------------------------------------------ Tab: Fristen
@@ -3034,6 +3082,8 @@ class PebsStromWasserKarte extends HTMLElement {
       .chip { font-size: 11px; border-radius: 10px; padding: 0 6px; border: 1px solid var(--rand); color: var(--ink2); white-space: nowrap; }
       .befund { border: 1px solid var(--rand); border-radius: 12px; padding: 8px 10px; margin: 6px 0; }
       .befund.erledigt { opacity: .65; }
+      ul.gruppen li { margin: 4px 0 8px; } .zusammen { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+      .zusammen select { max-width: 100%; } .zusammen .knopf[disabled] { opacity: .6; cursor: progress; }
       .b-kopf { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; } .befund p { margin: 6px 0; font-size: 13px; }
       .b-zahlen { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; margin-top: 4px; }
       .spar { color: ${dunkel ? "#53c556" : "#006c10"}; font-weight: 600; } .rauf { color: ${STATUS_FARBE.hoch}; } .runter { color: ${dunkel ? "#53c556" : "#006c10"}; } .frist { color: var(--akzent); } .seit { color: var(--ink2); }

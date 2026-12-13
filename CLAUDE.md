@@ -15,7 +15,13 @@
 
 - Das Repo ist öffentlich: keine echten Vertrags-, Kunden- oder Zählernummern, Beträge, Verbräuche, Namen, Adressen oder Dokumenttexte in Code, Tests oder Commits. Tests nutzen erfundene Beispiele (Musterstadt, Musterdorf).
 - Öffentliche Tarife und Sätze (Grundversorgung, Wassergebühren, Hebesatz, Steuerwerte) gehören mit Quelle und Stand in `wissen.py`.
-- Die Integration liest nur (Paperless, WebDAV, IMAP mit `readonly`/`BODY.PEEK`) und speichert keine Zugangsdaten. Vorsorgedokumente nur an Titel und Überschrift erkennen, nie den Inhalt auswerten oder anzeigen.
+- Die Integration liest nur (Paperless, WebDAV, IMAP mit `readonly`/`BODY.PEEK`) und speichert keine Zugangsdaten.
+  Einzige Ausnahme (ab 1.12.0, vom Nutzer so gewollt): `quellen.paperless_zusammenfuehren` – Knopf „Zusammenführen“ der
+  Paperless-Ordnung bzw. Dienst `paperless_zusammenfuehren`, nur für Administratoren – stellt die Dokumente per
+  `bulk_edit` um und löscht den doppelten Eintrag erst, wenn kein Dokument ihn mehr hat; der Posteingangs-Tag wird nie
+  gelöscht. Reine Logik dazu in `ordnung.py` (`objekt_finden`, `zusammenfuehren_pruefen`, `bulk_auftraege`,
+  `zusammenfassung`), Tests mit nachgebautem Paperless in `tests/test_ordnung.py`. Weitere Schreibzugriffe nur nach
+  Rücksprache. Vorsorgedokumente nur an Titel und Überschrift erkennen, nie den Inhalt auswerten oder anzeigen.
 
 ## Aufbau
 

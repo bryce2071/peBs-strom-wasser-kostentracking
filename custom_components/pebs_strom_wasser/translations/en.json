@@ -429,6 +429,28 @@
           "description": "Optional."
         }
       }
+    },
+    "paperless_zusammenfuehren": {
+      "name": "Paperless: merge",
+      "description": "Merge near-identical correspondents, document types or tags: the documents get the entry that stays, the others are deleted in Paperless. Admins only.",
+      "fields": {
+        "art": {
+          "name": "Kind",
+          "description": "korrespondent, typ or tag."
+        },
+        "von": {
+          "name": "Merge",
+          "description": "Entries to remove – name or id with #, e.g. #12."
+        },
+        "nach": {
+          "name": "Keep",
+          "description": "Entry that stays – name or id with #."
+        },
+        "probelauf": {
+          "name": "Dry run",
+          "description": "Only show what would happen."
+        }
+      }
     }
   }
 }

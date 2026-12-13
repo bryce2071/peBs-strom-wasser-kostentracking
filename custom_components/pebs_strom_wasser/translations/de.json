@@ -429,6 +429,28 @@
           "description": "Optional."
         }
       }
+    },
+    "paperless_zusammenfuehren": {
+      "name": "Paperless: zusammenführen",
+      "description": "Fast gleiche Korrespondenten, Dokumenttypen oder Tags zusammenführen: Die Dokumente bekommen den Eintrag, der bleibt, die anderen werden in Paperless gelöscht. Nur für Administratoren.",
+      "fields": {
+        "art": {
+          "name": "Art",
+          "description": "korrespondent, typ oder tag."
+        },
+        "von": {
+          "name": "Zusammenführen",
+          "description": "Einträge, die verschwinden sollen – Name oder Kennung mit #, z. B. #12."
+        },
+        "nach": {
+          "name": "Behalten",
+          "description": "Eintrag, der bleibt – Name oder Kennung mit #."
+        },
+        "probelauf": {
+          "name": "Probelauf",
+          "description": "Nur zeigen, was passieren würde."
+        }
+      }
     }
   }
 }
