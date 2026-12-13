@@ -42,3 +42,8 @@
   `quellen.webdav_liste` überspringt fehlende Ordner (`fehlend`) – Fehler erst, wenn keiner da ist.
 - Zählerstände aus Home Assistant nur als Differenz seit der letzten Ablesung verwenden (`strom.fortschreiben`), nie den absoluten Stand eines HA-Sensors – der misst oft einen anderen Zähler.
 - Die Karte bekommt das Ergebnis von `gesamt.berechnen` über den Dienst `daten`; neue Felder dort ergänzen und in der Karte mit `leer()`/`–` absichern.
+- `daten` mit `bereich` (ab 1.13.0) liefert nur diesen Teil des Ergebnisses (z. B. `ordnung`) – für Claude im Chat.
+  Befunde der Paperless-Ordnung haben neben `beispiele` (8) alle Dokumente in `dokumente` (bis
+  `ordnung.DOKUMENTE_MAX`); die Karte zeigt 8 und klappt den Rest auf (`_befundDoks`). Titel, Korrespondent und Typ
+  einzelner Dokumente ändert diese Integration nicht (außer beim Zusammenführen oben): Das macht Claude im Chat über
+  peBs Assistent (`paperless_liste`, `paperless_aendern`, ab 1.34.0 `paperless_titel` – nur Administratoren).

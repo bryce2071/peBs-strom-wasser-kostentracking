@@ -15,6 +15,7 @@ from typing import Any
 DATEINAME = re.compile(r"^(?:\d{4}-\d{2}-\d{2}[ _]\d{2}[-_]\d{2}(?:[-_]\d{2})?|img[_-]|pxl[_-]|doc-\d|scan|download|"
                        r"\d{8}[_-]|_?\d{9,}|screenshot|dok\d|dsc\d|file|unbenannt)|\.(?:pdf|jpe?g|png|docx?)$", re.I)
 SENSIBEL = re.compile(r"passw|kennw|zugangsdaten|\bpin\b|\btan\b|login", re.I)
+DOKUMENTE_MAX = 200  # Dokumente je Befund in „dokumente“ (die Karte lädt sie mit)
 SYNONYME = {"pv": "photovoltaik", "photovoltaikanlage": "photovoltaik", "solaranlage": "photovoltaik",
             "eauto": "elektroauto", "emobilitaet": "elektroauto", "kfz": "auto", "pkw": "auto"}
 # Zusammenführen: Art → (Pfad in der Paperless-API, Filter für deren Dokumente, Satzteil für die Rückmeldung)
@@ -157,9 +158,12 @@ def analysieren(inv: dict[str, Any], heute_iso: str) -> dict[str, Any]:
 
     def befund(bid: str, titel: str, text: str, liste: list[Any], schwere: str = "niedrig",
                beispiele: list[dict[str, Any]] | None = None) -> None:
+        # beispiele: die ersten 8 (Hinweise, Karte zugeklappt); dokumente: alle (bis DOKUMENTE_MAX) – zum Aufklappen
+        # in der Karte und für Claude im Chat (Dienst daten mit bereich „ordnung“), um sie aufzuräumen
         if liste:
             befunde.append({"id": f"ordnung_{bid}", "titel": titel, "text": text, "anzahl": len(liste),
-                            "schwere": schwere, "beispiele": (beispiele or [])[:8]})
+                            "schwere": schwere, "beispiele": (beispiele or [])[:8],
+                            "dokumente": (beispiele or [])[:DOKUMENTE_MAX]})
 
     befund("sensibel", "Passwörter oder Zugangsdaten als Dokument",
            "In Paperless liegen Dokumente, die nach Zugangsdaten aussehen. Paperless ist kein Tresor: Volltextsuche, "
@@ -172,8 +176,9 @@ def analysieren(inv: dict[str, Any], heute_iso: str) -> dict[str, Any]:
            "Das stört Sortierung und Fristen.", unplausibel, "mittel", [ref(x) for x in unplausibel])
     befund("dateiname", "Titel sieht aus wie ein Dateiname",
            "Titel wie „2025-04-23 10-02“ oder „PXL_…“ sagen nichts über den Inhalt. Ein sprechender Titel "
-           "(Absender, Art, Zeitraum) macht die Suche leichter – eine Speicherpfad-/Titel-Vorlage kann das künftig "
-           "automatisch erledigen.", dateinamen, "niedrig", [ref(x) for x in dateinamen])
+           "(Absender, Art, Zeitraum) macht die Suche leichter. Was über peBs Assistent kommt, bekommt ihn schon "
+           "beim Import von Claude; die älteren hier benennt Claude im Chat um, wenn du ihm diesen Befund gibst "
+           "(Kopieren oder Teilen).", dateinamen, "niedrig", [ref(x) for x in dateinamen])
     befund("doppelt", "Mögliche Doppel", "Gleicher Titel und gleiches Datum oder gleicher Dateiname.", doppelt,
            "niedrig", [ref(x) for x in doppelt])
     befund("ohne_typ", "Ohne Dokumenttyp", "Ohne Typ fehlt die wichtigste Sortierung (Rechnung, Vertrag, Bescheid …).",

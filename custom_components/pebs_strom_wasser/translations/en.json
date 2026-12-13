@@ -178,7 +178,13 @@
     },
     "daten": {
       "name": "Get data",
-      "description": "Complete result for the card."
+      "description": "Whole result for the card – or with an area just that part.",
+      "fields": {
+        "bereich": {
+          "name": "Area",
+          "description": "Only this part, e.g. ordnung (Paperless order with all documents per finding), strom, wasser, hinweise or fristen."
+        }
+      }
     },
     "tarif_eintragen": {
       "name": "Enter tariff",

@@ -89,6 +89,8 @@ SCHEMA_ZUSAMMEN = vol.Schema({
     vol.Required("nach"): cv.string,
     vol.Optional("probelauf", default=False): cv.boolean,
 })
+# bereich: nur diesen Teil des Ergebnisses (z. B. „ordnung“ für Claude im Chat) – leer = alles für die Karte
+SCHEMA_DATEN = vol.Schema({vol.Optional("bereich"): cv.string})
 
 
 def _uebersicht(hass: HomeAssistant) -> Uebersicht:
@@ -117,7 +119,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def _daten(call: ServiceCall) -> ServiceResponse:
         u = _uebersicht(hass)
-        return {**(u.ergebnis or {}), "status": u.status}
+        ergebnis = u.ergebnis or {}
+        if bereich := str(call.data.get("bereich") or "").strip():
+            if bereich not in ergebnis:
+                raise ServiceValidationError(f"Bereich „{bereich}“ gibt es nicht – vorhanden: "
+                                             f"{', '.join(sorted(k for k in ergebnis if k != 'status'))}.")
+            return {bereich: ergebnis[bereich], "stand": ergebnis.get("stand"), "status": u.status}
+        return {**ergebnis, "status": u.status}
 
     async def _tarif(call: ServiceCall) -> ServiceResponse:
         d = dict(call.data)
@@ -184,7 +192,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     optional = SupportsResponse.OPTIONAL
     anmelden(DIENST_AKTUALISIEREN, _aktualisieren, None, optional)
-    anmelden(DIENST_DATEN, _daten, None, SupportsResponse.ONLY)
+    anmelden(DIENST_DATEN, _daten, SCHEMA_DATEN, SupportsResponse.ONLY)
     anmelden(DIENST_TARIF, _tarif, SCHEMA_TARIF, optional)
     anmelden(DIENST_ZAEHLER, _zaehler, SCHEMA_ZAEHLER, optional)
     anmelden(DIENST_ABRECHNUNG, _abrechnung, SCHEMA_ABRECHNUNG, optional)

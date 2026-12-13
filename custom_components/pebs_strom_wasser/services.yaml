@@ -1,5 +1,10 @@
 aktualisieren:
 daten:
+  fields:
+    bereich:
+      example: "ordnung"
+      selector:
+        text:
 tarif_eintragen:
   fields:
     id:

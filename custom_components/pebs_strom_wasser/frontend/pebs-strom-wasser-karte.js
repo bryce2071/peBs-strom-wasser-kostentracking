@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.12.3";
+const VERSION = "1.13.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
@@ -2006,6 +2006,12 @@ class PebsStromWasserKarte extends HTMLElement {
 
   /* Zugeklappte Erklärung; ob offen oder zu, bleibt beim Neuzeichnen erhalten. Leere Punkte (false, "") fallen weg. */
   _hilfe(key, titel, punkte, nachsatz = "") {
+    this._offenMerken();
+    return `<details class="pebs-hilfe" data-hilfe="${key}"${this._hilfeOffen.has(key) ? " open" : ""}><summary><ha-icon icon="mdi:help-circle-outline"></ha-icon><span>${titel}</span><ha-icon class="pebs-hilfe-pfeil" icon="mdi:chevron-down"></ha-icon></summary><div class="pebs-hilfe-text"><ul>${punkte.filter(Boolean).map((p) => `<li>${p}</li>`).join("")}</ul>${nachsatz ? `<p>${nachsatz}</p>` : ""}</div></details>`;
+  }
+
+  /* Merkt, welche <details data-hilfe="…"> offen sind (Erklärungen, „alle zeigen“ bei Befunden). */
+  _offenMerken() {
     if (!this._hilfeOffen) {
       this._hilfeOffen = new Set();
       const wurzel = this.shadowRoot || this;
@@ -2019,7 +2025,6 @@ class PebsStromWasserKarte extends HTMLElement {
         if (el?.dataset?.hilfe) { if (el.open) this._hilfeOffen.add(el.dataset.hilfe); else this._hilfeOffen.delete(el.dataset.hilfe); }
       }, true);
     }
-    return `<details class="pebs-hilfe" data-hilfe="${key}"${this._hilfeOffen.has(key) ? " open" : ""}><summary><ha-icon icon="mdi:help-circle-outline"></ha-icon><span>${titel}</span><ha-icon class="pebs-hilfe-pfeil" icon="mdi:chevron-down"></ha-icon></summary><div class="pebs-hilfe-text"><ul>${punkte.filter(Boolean).map((p) => `<li>${p}</li>`).join("")}</ul>${nachsatz ? `<p>${nachsatz}</p>` : ""}</div></details>`;
   }
 
   _hilfeAllgemein() {
@@ -2115,6 +2120,7 @@ class PebsStromWasserKarte extends HTMLElement {
         "Paperless durchgezählt – je Jahr, Monat, Typ und Korrespondent – mit dem Ordnungsgrad.",
         "<b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> unter jedem Befund und unter den Vorschlägen.",
         "Befunde und Vorschläge: Zugangsdaten als Dokument, volle Posteingänge, unplausible Daten, Titel wie Dateinamen, mögliche Doppel, fehlende Typen, Korrespondenten oder Tags, fast gleiche Tags, Typen und Korrespondenten. Geändert wird in Paperless nur, was du beim Zusammenführen bestätigst.",
+        "<b>Neu in 1.13 – alle Dokumente je Befund:</b> Unter jedem Befund stehen die ersten acht Dokumente, „Alle … zeigen“ klappt den Rest auf (jeder Titel öffnet das Dokument in Paperless). Aufgeklappt gehen alle Titel auch beim Kopieren und Teilen mit. <b>Aufräumen lassen:</b> Befund kopieren oder teilen und Claude im Chat geben – Claude holt sich die vollständige Liste (Dienst „daten“ mit Bereich „ordnung“) und ändert über peBs Assistent zum Beispiel Absender und Typ (ab 1.33) oder Titel (ab 1.34). „Claude fragen“ geht an die Claude-Aufgabe des Assistenten; die darf in Paperless nichts ändern.",
         "<b>Neu in 1.12.2 – Vorschläge mit Prüfung:</b> Jeder Vorschlag verschwindet, sobald er in Paperless erledigt ist – jetzt auch <b>Workflows</b> (ein aktiver Workflow setzt den Typ „Rechnung“) und <b>Grundsteuer</b> (ein Dokument hat den Tag „Grundsteuer“). Sind Typ „Bescheid“ und Tag „Grundsteuer“ schon angelegt, aber noch kein Bescheid da, sagt der Vorschlag genau das. Die Paperless-Übersicht wird höchstens einmal am Tag neu geholt – direkt nach dem Update einmal sofort.",
         "<b>Neu in 1.12 – Zusammenführen:</b> Unter „Fast gleiche Tags“ und „Fast gleiche Typen oder Korrespondenten“ steht bei jeder Gruppe, welcher Eintrag bleibt – vorgeschlagen ist der mit den meisten Dokumenten, die Auswahl davor ändert das. „Zusammenführen“ fragt noch einmal nach; dann bekommen alle Dokumente der anderen Schreibweisen den Eintrag, der bleibt, und die anderen werden in Paperless gelöscht – erst, wenn kein Dokument sie mehr hat. Der Posteingangs-Tag wird nie gelöscht. Danach holt die Karte die Paperless-Übersicht sofort neu, der Befund verschwindet. Nur für Administratoren; für Automationen und Claude gibt es den Dienst <code>pebs_strom_wasser.paperless_zusammenfuehren</code> (mit Probelauf).",
         "<b>Neu in 1.12.3 – sicherer zusammenführen:</b> „Zusammenführen“ macht zuerst einen Probelauf (blinkt „Wird geprüft …“, ändert nichts) und zeigt in der Rückfrage alles, was passiert. Dann: Unter-Tags der alten Schreibweise hängen unter den Eintrag, der bleibt (Paperless würde sie sonst mitlöschen); die Dokumente bekommen den Eintrag – Paperless 3 macht das im Hintergrund, es wird gewartet, bis alle umgestellt sind; hat der bleibende Eintrag keine Zuweisungsregel, übernimmt er die der alten Schreibweise („eines der Wörter“ und reguläre Ausdrücke werden zusammengelegt); gespeicherte Ansichten, Mailregeln und Workflows zeigen danach auf ihn. Erst ganz am Ende wird gelöscht. Klappt ein Schritt nicht, wird nichts gelöscht – ein neuer Versuch macht dort weiter. Zusammenführen geht nur, wenn der Paperless-Zugang der Paperless-ngx-Integration in Paperless Administrator ist (sonst sieht er womöglich nicht alle Dokumente).",
@@ -2944,7 +2950,7 @@ class PebsStromWasserKarte extends HTMLElement {
     // Gerade zusammengeführt (ab 1.12.3): bleibt stehen, auch wenn der Befund danach verschwindet
     const fertig = (this._zfFertig || []).slice(0, 5);
     teil += `<h3>Was sich aufräumen lässt</h3>${fertig.length ? `<div class="hinweis">${fertig.map((t) => esc(t)).join("<br>")}</div>` : ""}${(o.befunde || []).map((b) => { const h = hinweise.get(b.id); return `<div class="befund${h && !h.offen ? " erledigt" : ""}"><div class="b-kopf">${this._schwere(b.schwere)}<b>${esc(b.titel)}</b><span class="chip">${b.anzahl}</span></div><p>${esc(b.text)}</p>
-        ${(b.beispiele || []).length ? `<div class="klein">${b.beispiele.map((x) => (x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.titel || x.id)}</a>` : esc(x.titel))).join(" · ")}${b.anzahl > b.beispiele.length ? ` … (+${b.anzahl - b.beispiele.length})` : ""}</div>` : ""}
+        ${this._befundDoks(b)}
         ${(b.gruppen || []).length ? `<ul class="klein gruppen">${b.gruppen.map((g, i) => this._gruppe(b, g, i)).join("")}</ul>` : ""}
         ${(b.namen || []).length ? `<div class="klein">${b.namen.map(esc).join(", ")}</div>` : ""}${h ? this._antwortText(h) : ""}${this._bereichWg(`ordnung:${b.titel}`, `Paperless aufräumen: ${b.titel}`, ".befund")}${h ? this._antwortKnoepfe(h) : ""}</div>`; }).join("") || `<div class="leer klein">Alles ordentlich.</div>`}
       <h3>Vorschläge</h3><ul class="tipps">${(o.vorschlaege || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
@@ -3001,6 +3007,22 @@ class PebsStromWasserKarte extends HTMLElement {
       this._meldung(erg.meldung || "Zusammengeführt.");
       return erg.ok ? true : (erg.meldung || false);
     }, { laeuft: "Wird zusammengeführt …", ok: "✓ Zusammengeführt", fehler: "✗ Nicht zusammengeführt" });
+  }
+
+  // Dokumente eines Befunds: die ersten 8, der Rest zum Aufklappen (ab 1.12.0 kommen alle mit, vorher nur 8 Beispiele).
+  // Aufgeklappt gehen alle Titel auch beim Kopieren und Teilen mit.
+  _befundDoks(b) {
+    const alle = (b.dokumente && b.dokumente.length ? b.dokumente : b.beispiele) || [];
+    if (!alle.length) return "";
+    const link = (x) => (x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.titel || x.id)}</a>` : esc(x.titel || x.id));
+    const rest = alle.slice(8);
+    const fehlt = Math.max(0, (b.anzahl || 0) - alle.length);
+    const key = `ordnung-alle-${b.id}`;
+    this._offenMerken();
+    const mehr = rest.length
+      ? `<details class="b-alle" data-hilfe="${esc(key)}"${this._hilfeOffen.has(key) ? " open" : ""}><summary>Alle ${b.anzahl} zeigen (+${rest.length + fehlt})</summary>${rest.map(link).join(" · ")}${fehlt ? ` … (+${fehlt})` : ""}</details>`
+      : (fehlt ? ` … (+${fehlt})` : "");
+    return `<div class="klein">${alle.slice(0, 8).map(link).join(" · ")}${mehr}</div>`;
   }
 
   // ------------------------------------------------------------------ Tab: Fristen
@@ -3083,6 +3105,7 @@ class PebsStromWasserKarte extends HTMLElement {
       .tooltip i, .pebs-mk-inhalt i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
       section { margin-bottom: 10px; }
       details summary { cursor: pointer; color: var(--akzent); font-size: 12px; margin: 4px 0; }
+      details.b-alle { margin-top: 2px; } details.b-alle > summary { margin: 2px 0; }
       table { border-collapse: collapse; width: 100%; font-size: 12px; } th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--rand); vertical-align: top; }
       td.zahl, th.zahl { text-align: right; font-variant-numeric: tabular-nums; }
       .fakten th { color: var(--ink2); font-weight: 400; width: 38%; } .fakten td { font-variant-numeric: tabular-nums; }

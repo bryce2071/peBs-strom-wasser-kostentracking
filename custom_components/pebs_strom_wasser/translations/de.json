@@ -178,7 +178,13 @@
     },
     "daten": {
       "name": "Daten abrufen",
-      "description": "Gesamtes Ergebnis für die Karte."
+      "description": "Gesamtes Ergebnis für die Karte – oder mit Bereich nur einen Teil davon.",
+      "fields": {
+        "bereich": {
+          "name": "Bereich",
+          "description": "Nur diesen Teil, z. B. ordnung (Paperless-Ordnung mit allen Dokumenten je Befund), strom, wasser, hinweise oder fristen."
+        }
+      }
     },
     "tarif_eintragen": {
       "name": "Tarif eintragen",

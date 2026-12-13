@@ -59,6 +59,29 @@ def test_ordnung_findet_doppel_zugangsdaten_und_posteingang():
     assert {x["name"] for x in o["je_typ"]} >= {"Rechnung", "ohne Typ"}
 
 
+def test_ordnung_liefert_alle_dokumente_je_befund():
+    """Ab 1.13.0: neben 8 Beispielen alle Dokumente eines Befunds (für die Karte zum Aufklappen und für Claude)."""
+    inv = inventar()
+    namen = ["PXL_20260101_1000{:02d}".format(i) for i in range(12)] + ["Screenshot_20260322_1247", "IMG_4711",
+                                                                        "Scan 3", "123456789012", "Brief.pdf"]
+    for i, titel in enumerate(namen):
+        inv["dokumente"].append({"id": 100 + i, "title": titel, "created": "2026-01-01", "added": "2026-01-02",
+                                 "correspondent": 1, "document_type": 1, "tags": [1],
+                                 "original_file_name": f"{titel}.jpg"})
+    inv["dokumente"].append({"id": 200, "title": "Stromrechnung Dezember 2026", "created": "2026-12-01",
+                             "correspondent": 1, "document_type": 1, "tags": [1], "original_file_name": "PXL_1.jpg"})
+    b = {x["id"]: x for x in ordnung.analysieren(inv, HEUTE)["befunde"]}["ordnung_dateiname"]
+    assert b["anzahl"] == len(namen) + 1  # dazu „2026-03-26 22-17“ aus dem Grundbestand
+    assert len(b["beispiele"]) == 8 and len(b["dokumente"]) == b["anzahl"]
+    assert {d["id"] for d in b["dokumente"]} == {3} | {100 + i for i in range(len(namen))}  # 200 ist sprechend
+    assert b["dokumente"][0]["url"] == "https://paperless.example/documents/3/details"
+    assert "peBs Assistent" in b["text"] and "Vorlage" not in b["text"]
+    viele = inventar()
+    viele["dokumente"] += [{"id": 1000 + i, "title": f"IMG_{i}", "created": "2026-01-01"} for i in range(250)]
+    b = {x["id"]: x for x in ordnung.analysieren(viele, HEUTE)["befunde"]}["ordnung_dateiname"]
+    assert b["anzahl"] == 251 and len(b["dokumente"]) == ordnung.DOKUMENTE_MAX
+
+
 # ---------------------------------------------------------------- Börsenpreise
 
 def test_stunden_aus_api_mittelt_viertelstunden():
