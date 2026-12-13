@@ -156,9 +156,26 @@ def test_kennzahlen_passen_zusammen(ergebnis):
     assert kz["wasser_kosten_jahr"] == ergebnis["wasser"]["prognose"]["kosten_jahr"]
     assert kz["grundsteuer_jahr"] == ergebnis["abgaben"]["grundsteuer"]["summe_jahr"] == 269.4
     assert kz["hauskosten_monat"] == ergebnis["abgaben"]["hauskosten"]["summe_monat"]
-    assert kz["hinweise_offen"] == sum(1 for h in ergebnis["hinweise"] if h["offen"])
+    haus = {"strom", "energie", "wasser", "abgaben"}
+    assert kz["hinweise_offen"] == sum(1 for h in ergebnis["hinweise"] if h["offen"] and h["bereich"] in haus)
     assert kz["naechste_frist"]["datum"] >= HEUTE
     assert ergebnis["dynamisch"]["monate"] and ergebnis["ordnung"]["anzahl"] == 5
+
+
+def test_erbe_und_ordnung_zaehlen_getrennt_vom_haus(ergebnis):
+    """Ab 1.11.0 haben Erbe & Vorsorge und die Paperless-Ordnung eigene Karten: Ihre Hinweise zählen nicht bei den
+    offenen Hinweisen und im Sparpotenzial des Hauses, sondern getrennt."""
+    kz = ergebnis["kennzahlen"]
+    offen = [h for h in ergebnis["hinweise"] if h["offen"]]
+    vorsorge = [h for h in offen if h["bereich"] == "vorsorge"]
+    ordnung_hs = [h for h in offen if h["bereich"] == "ordnung"]
+    assert vorsorge and ordnung_hs  # die Beispieldaten haben beides
+    assert kz["vorsorge"]["hinweise_offen"] == len(vorsorge)
+    assert kz["vorsorge"]["hinweise_hoch"] == sum(1 for h in vorsorge if h["schwere"] == "hoch")
+    assert kz["ordnung"]["hinweise_offen"] == len(ordnung_hs) and kz["ordnung"]["hinweise_hoch"] >= 1
+    assert kz["ordnung"]["ordnungsgrad"] == kz["ordnungsgrad"] == ergebnis["ordnung"]["ordnungsgrad"]
+    assert kz["hinweise_offen"] + len(vorsorge) + len(ordnung_hs) == len(offen)
+    assert kz["vorsorge"]["erfuellt"] == ergebnis["vorsorge"]["erfuellt"]
 
 
 def test_einspeisung_und_waermepumpe(ergebnis):

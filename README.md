@@ -2,8 +2,9 @@
 
 Kosten-Tracking für **Strom, Heizung & PV, Wasser, Grundsteuer und Abgaben** in Home Assistant – automatisch aus den
 Rechnungen, Verträgen und Bescheiden in **Paperless-ngx**, **Synology Drive** und dem **Mailpostfach**, verbunden mit
-den Zählern aus dem **Energie-Dashboard**. Dazu ein Bereich **Erbe & Vorsorge** mit Checkliste und
-Erbschaftsteuer-Rechner und ein Bereich **Ordnung**, der Paperless durchzählt und Aufräumvorschläge macht.
+den Zählern aus dem **Energie-Dashboard**. Dazu – mit eigenen Karten, getrennt vom Haus – **Erbe & Vorsorge** mit
+Checkliste und Erbschaftsteuer-Rechner und die **Paperless-Ordnung**, die Paperless durchzählt und Aufräumvorschläge
+macht.
 
 *English: Cost tracking for electricity, heating & PV, water, property tax and fees in Home Assistant, built
 automatically from bills, contracts and notices in Paperless-ngx, Synology Drive (WebDAV) and an IMAP mailbox,
@@ -38,15 +39,18 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
   von Dritten, Rundfunkbeitrag, Wasserkosten je Abrechnungsjahr (Abschläge plus Nachzahlung bzw. minus Guthaben),
   Stromanbieter mit Abschlägen und Abrechnungen samt Hinweis auf einen neuen Anbieter ohne erfassten Vertrag,
   Einspeise-Gutschriften je Jahr.
-- **Erbe & Vorsorge:** Checkliste (Testament, Vorsorgevollmacht, Patientenverfügung, Sorgerechtsverfügung,
-  Betreuungsverfügung, digitaler Nachlass …), erkannt nur an Titeln und Überschriften; gesetzliche Erbfolge,
-  Begriffe, Schritte und Fristen im Erbfall, **Erbschaftsteuer-Rechner** mit Freibeträgen, Versorgungsfreibetrag,
-  Familienheim, 90-%-Ansatz und Härteausgleich.
-- **Ordnung:** Paperless durchgezählt (je Jahr, Monat, Typ, Korrespondent) mit Befunden: Zugangsdaten als Dokument,
-  Posteingang, unplausible Daten, Titel wie Dateinamen, mögliche Doppel, fehlende Typen/Korrespondenten/Tags,
-  fast gleiche Tags.
+- **Erbe & Vorsorge** (eigene Karte): Checkliste (Testament, Vorsorgevollmacht, Patientenverfügung,
+  Sorgerechtsverfügung, Betreuungsverfügung, digitaler Nachlass …), erkannt nur an Titeln und Überschriften;
+  gesetzliche Erbfolge, Begriffe, Schritte und Fristen im Erbfall, **Erbschaftsteuer-Rechner** mit Freibeträgen,
+  Versorgungsfreibetrag, Familienheim, 90-%-Ansatz und Härteausgleich.
+- **Paperless-Ordnung** (eigene Karte): Paperless durchgezählt (je Jahr, Monat, Typ, Korrespondent) mit Befunden:
+  Zugangsdaten als Dokument, Posteingang, unplausible Daten, Titel wie Dateinamen, mögliche Doppel, fehlende
+  Typen/Korrespondenten/Tags, fast gleiche Tags. Wichtige Befunde lassen sich als erledigt, ignoriert oder mit Notiz
+  beantworten.
 - **Hinweise und Fristen:** jeder Hinweis mit Quelle und lässt sich als erledigt, ignoriert oder mit Notiz
-  beantworten; alle Fristen auch im Kalender `calendar.pebs_strom_wasser_fristen`.
+  beantworten; alle Fristen auch im Kalender `calendar.pebs_strom_wasser_fristen`. Die Haus-Karte zeigt und zählt nur
+  Hinweise zu Strom, Heizung & PV, Wasser, Grundsteuer und Abgaben – die zu Erbe & Vorsorge und Paperless stehen in
+  deren eigenen Karten.
 
 ## Installation
 
@@ -57,8 +61,16 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
    Pool/Garten) → Quellen (Paperless-ngx, Synology Drive/WebDAV mit Ordnern – zusätzlich zu denen, die **peBs Ordnerstruktur**
    für Strom & Gas, Heizung & Energie, Nebenkosten, Kauf & Grundbuch sowie Recht & Vorsorge nennt –, IMAP-Postfach) → Energie (Zähler aus
    dem Energie-Dashboard oder eigene, Preis-Helfer, Börsenpreise).
-4. Karte auf einem Dashboard: `type: custom:pebs-strom-wasser-karte` (wird automatisch geladen, keine Ressource
-   nötig; optional `tab: strom`).
+4. Karten auf einem Dashboard (werden automatisch geladen, keine Ressource nötig) – am besten je ein eigener Tab:
+
+   | Karte | Name in der Kartenauswahl | Inhalt |
+   |---|---|---|
+   | `type: custom:pebs-strom-wasser-karte` | peBs Strom & Wasser | Überblick, Strom, Heizung & PV, Wasser, Grundsteuer & Abgaben, Fristen (optional `tab: strom` usw.) |
+   | `type: custom:pebs-vorsorge-karte` | peBs Erbe & Vorsorge | Checkliste, Erbfolge, Erbschaftsteuer-Rechner, Schritte im Erbfall |
+   | `type: custom:pebs-paperless-ordnung-karte` | peBs Paperless-Ordnung | Paperless durchgezählt, Befunde, Aufräumvorschläge |
+
+   Bis 1.10 waren Erbe & Vorsorge und Ordnung Tabs der Haus-Karte; `tab: vorsorge` bzw. `tab: ordnung` an der
+   Haus-Karte zeigt seit 1.11 die jeweilige eigene Karte.
 
 Voraussetzungen je nach Quelle: Integration **Paperless-ngx**, **WebDAV** (z. B. Synology Drive), **IMAP**,
 Energie-Dashboard mit Langzeitstatistik. Börsenpreise kommen von Energy-Charts (Fraunhofer ISE, CC BY 4.0).
@@ -75,7 +87,8 @@ Energie-Dashboard mit Langzeitstatistik. Börsenpreise kommen von Energy-Charts 
 | `sensor.pebs_strom_wasser_grundsteuer_jahr` | Grundsteuer im Jahr |
 | `sensor.pebs_strom_wasser_hauskosten_monat` | laufende Hauskosten pro Monat |
 | `sensor.pebs_strom_wasser_sparpotenzial` | Summe der bezifferten Hinweise |
-| `sensor.pebs_strom_wasser_offene_hinweise` / `_naechste_frist` / `_vorsorge` / `_status` | Überblick |
+| `sensor.pebs_strom_wasser_offene_hinweise` | offene Hinweise rund ums Haus (Attribute: `wichtig`, `titel`, getrennt `erbe_vorsorge` und `paperless_ordnung`) |
+| `sensor.pebs_strom_wasser_naechste_frist` / `_vorsorge` / `_status` | Überblick, Vorsorge-Stand (Attribut `offene_hinweise`) |
 | `button.pebs_strom_wasser_aktualisieren` | Dokumente, Mails und Preise jetzt neu holen |
 | `calendar.pebs_strom_wasser_fristen` | alle Fristen als Kalender |
 

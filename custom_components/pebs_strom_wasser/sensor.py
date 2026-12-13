@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .auswertung import HAUS_BEREICHE
 from .const import DOMAIN, SIGNAL_NEU
 from .koordinator import Uebersicht
 
@@ -235,9 +236,13 @@ class OffeneHinweise(Basis):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        # Zustand und Titel nur rund ums Haus; Erbe & Vorsorge und Paperless-Ordnung stehen getrennt daneben (ab 1.11.0)
         return {"wichtig": self.kz.get("hinweise_hoch"),
                 "titel": [h["titel"] for h in self.e.get("hinweise") or []
-                          if h.get("offen") and h["schwere"] in ("hoch", "mittel")][:8]}
+                          if h.get("offen") and h["schwere"] in ("hoch", "mittel")
+                          and h.get("bereich") in HAUS_BEREICHE][:8],
+                "erbe_vorsorge": (self.kz.get("vorsorge") or {}).get("hinweise_offen"),
+                "paperless_ordnung": (self.kz.get("ordnung") or {}).get("hinweise_offen")}
 
 
 class NaechsteFrist(Basis):
@@ -272,7 +277,8 @@ class Vorsorge(Basis):
     def extra_state_attributes(self) -> dict[str, Any]:
         v = self.e.get("vorsorge") or {}
         return {"punkte": {p["titel"]: p["status"] for p in v.get("punkte") or []},
-                "offen_wichtig": v.get("offen_wichtig")}
+                "offen_wichtig": v.get("offen_wichtig"),
+                "offene_hinweise": (self.kz.get("vorsorge") or {}).get("hinweise_offen")}
 
 
 class Status(Basis):

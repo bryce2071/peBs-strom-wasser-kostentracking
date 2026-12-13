@@ -1,9 +1,11 @@
-/* peBs Strom & Wasser – Karte (wird von der Integration ausgeliefert, keine Dashboard-Ressource nötig)
- * Bereiche: Überblick, Strom, Heizung & PV, Wasser, Grundsteuer & Abgaben, Erbe & Vorsorge, Ordnung, Fristen.
- * Daten kommen per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
+/* peBs Strom & Wasser – Karten (werden von der Integration ausgeliefert, keine Dashboard-Ressource nötig)
+ * custom:pebs-strom-wasser-karte – rund ums Haus: Überblick, Strom, Heizung & PV, Wasser, Grundsteuer & Abgaben, Fristen.
+ * custom:pebs-vorsorge-karte – Erbe & Vorsorge (eigene Karte ab 1.11.0, vorher ein Bereich der Haus-Karte).
+ * custom:pebs-paperless-ordnung-karte – Paperless-Ordnung (eigene Karte ab 1.11.0, vorher Bereich „Ordnung“).
+ * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.10.2";
+const VERSION = "1.11.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
@@ -19,12 +21,20 @@ const SCHWERE_TEXT = { hoch: "Wichtig", mittel: "Prüfen", niedrig: "Tipp", info
 const SCHWERE_ICON = { hoch: "mdi:alert-circle", mittel: "mdi:alert", niedrig: "mdi:lightbulb-on-outline", info: "mdi:information-outline" };
 const BEREICH_ICON = { strom: "mdi:lightning-bolt", energie: "mdi:solar-power-variant", wasser: "mdi:water", abgaben: "mdi:home-city", vorsorge: "mdi:shield-home", ordnung: "mdi:folder-search" };
 const VORSORGE_TEXT = { gefunden: "gefunden", erledigt: "erledigt", offen: "offen", nicht_relevant: "nicht relevant" };
+// Tabs der Haus-Karte. Erbe & Vorsorge und die Paperless-Ordnung haben seit 1.11.0 eigene Karten (KARTEN).
 const TABS = [
   ["uebersicht", "Überblick", "mdi:view-dashboard-outline"], ["strom", "Strom", "mdi:lightning-bolt-outline"],
   ["energie", "Heizung & PV", "mdi:solar-power-variant-outline"], ["wasser", "Wasser", "mdi:water-outline"],
-  ["abgaben", "Grundsteuer & Abgaben", "mdi:home-city-outline"], ["vorsorge", "Erbe & Vorsorge", "mdi:shield-home-outline"],
-  ["ordnung", "Ordnung", "mdi:folder-search-outline"], ["fristen", "Fristen", "mdi:calendar-clock"],
+  ["abgaben", "Grundsteuer & Abgaben", "mdi:home-city-outline"], ["fristen", "Fristen", "mdi:calendar-clock"],
 ];
+// Hinweise, die in die Haus-Karte gehören (wie HAUS_BEREICHE in auswertung.py)
+const HAUS_BEREICHE = ["strom", "energie", "wasser", "abgaben"];
+// Die drei Karten: welcher Inhalt, welche Überschrift. Die Haus-Karte hat Tabs, die beiden anderen zeigen nur ihren Bereich.
+const KARTEN = {
+  haus: { titel: "Strom, Wasser &amp; Haus" },
+  vorsorge: { titel: "Erbe &amp; Vorsorge", tab: "vorsorge" },
+  ordnung: { titel: "Paperless-Ordnung", tab: "ordnung" },
+};
 const VERWANDT = [["ehegatte", "Ehepartner"], ["kind", "Kind"], ["enkel", "Enkel"], ["eltern", "Eltern"], ["klasse2", "Geschwister, Nichte, Neffe"], ["klasse3", "Sonstige"]];
 
 const fmtEur = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
@@ -1860,10 +1870,22 @@ class PebsStromWasserKarte extends HTMLElement {
 
   static getStubConfig() { return {}; }
 
+  // Welche der drei Karten (KARTEN): Die Karten „Erbe & Vorsorge“ und „Paperless-Ordnung“ legen es fest. Bei der
+  // Haus-Karte führen die alten Einstellungen „tab: vorsorge“ bzw. „tab: ordnung“ (bis 1.10) ebenfalls dorthin.
+  static get KARTE() { return "haus"; }
+
   setConfig(config) {
     this._config = config || {};
-    if (this._config.tab) this._tab = this._config.tab;
+    const fest = this.constructor.KARTE;
+    const alt = ["vorsorge", "ordnung"].includes(this._config.tab) ? this._config.tab : null;
+    this._karte = KARTEN[fest] && fest !== "haus" ? fest : alt || "haus";
+    const hausTab = (t) => TABS.some(([k]) => k === t);
+    if (this._karte !== "haus") this._tab = KARTEN[this._karte].tab;
+    else if (hausTab(this._config.tab)) this._tab = this._config.tab;
+    else if (!hausTab(this._tab)) this._tab = "uebersicht";
   }
+
+  get _haus() { return this._karte !== "vorsorge" && this._karte !== "ordnung"; }
 
   getCardSize() { return 14; }
 
@@ -1956,26 +1978,28 @@ class PebsStromWasserKarte extends HTMLElement {
     else {
       try { inhalt = this[`_tab_${this._tab}`]?.() ?? ""; } catch (err) { inhalt = `<div class="leer">Anzeige fehlgeschlagen: ${esc(err?.message || err)}</div>`; }
     }
-    const tabs = TABS.map(([k, t, i]) => `<button class="tab ${k === this._tab ? "an" : ""}" data-tab="${k}"><ha-icon icon="${i}"></ha-icon><span>${t}</span></button>`).join("");
+    // Nur die Haus-Karte hat Tabs (und den Druck der Übersicht); Erbe & Vorsorge und Paperless-Ordnung zeigen nur ihren Bereich
+    const haus = this._haus;
+    const tabs = haus ? TABS.map(([k, t, i]) => `<button class="tab ${k === this._tab ? "an" : ""}" data-tab="${k}"><ha-icon icon="${i}"></ha-icon><span>${t}</span></button>`).join("") : "";
     const zustand = status?.state || "–";
     const meldungen = status?.attributes?.meldungen || [];
     this.shadowRoot.innerHTML = `
       <style>${this._css()}</style>
       <ha-card>
         <div class="kopf">
-          <div><div class="titel">Strom, Wasser &amp; Haus</div>
+          <div><div class="titel">${(KARTEN[this._karte] || KARTEN.haus).titel}</div>
             <div class="unter">Stand ${esc(d?.stand ? `${datum(d.stand)} ${String(d.stand).slice(11, 16)}` : "–")} · ${esc(zustand)}${meldungen.length ? ` · <span class="warn" title="${esc(meldungen.join(" | "))}">${esc(meldungen[0])}${meldungen.length > 1 ? ` (+${meldungen.length - 1})` : ""}</span>` : ""}</div></div>
           <div class="knoepfe">
-            <button class="knopf flach" data-aktion="drucken" title="Übersicht drucken"><ha-icon icon="mdi:printer-outline"></ha-icon></button>
+            ${haus ? `<button class="knopf flach" data-aktion="drucken" title="Übersicht drucken"><ha-icon icon="mdi:printer-outline"></ha-icon></button>` : ""}
             <button class="knopf" data-aktion="aktualisieren" data-pebs-ak${zustand === "holt" ? '="laeuft"' : ""} title="Dokumente, Mails und Preise neu holen"><ha-icon icon="mdi:refresh"></ha-icon><span>Aktualisieren</span></button>
           </div>
         </div>
         ${d && d.kennzahlen ? this._hilfeAllgemein() : ""}
-        <nav class="tabs">${tabs}</nav>
+        ${haus ? `<nav class="tabs">${tabs}</nav>` : ""}
         <div class="meldung" hidden></div>
         <div class="inhalt">${d && d.kennzahlen ? this._hilfeTab(this._tab) : ""}${inhalt}</div>
         <div class="tooltip" hidden></div>
-        <div class="fuss">Sachliche Übersicht mit Quellen – keine Rechts-, Steuer- oder Energieberatung · v${VERSION}</div>
+        <div class="fuss">${{ vorsorge: "Sachliche Übersicht mit Quellen – keine Rechts- oder Steuerberatung", ordnung: "Nur gezählt und gelesen – in Paperless wird nichts geändert" }[this._karte] || "Sachliche Übersicht mit Quellen – keine Rechts-, Steuer- oder Energieberatung"} · peBs Strom &amp; Wasser v${VERSION}</div>
       </ha-card>`;
     this._verdrahten();
   }
@@ -1999,18 +2023,44 @@ class PebsStromWasserKarte extends HTMLElement {
   }
 
   _hilfeAllgemein() {
-    return this._hilfe("allgemein", "Wichtig zu wissen", [
-      "<b>Sachliche Übersicht mit Quellen</b> – keine Rechts-, Steuer- oder Energieberatung. Richtwerte, Tarife und Steuersätze stehen mit Stand und Quelle in der Integration.",
-      "Die Zahlen kommen von selbst aus Rechnungen, Verträgen und Bescheiden in Paperless-ngx, Synology Drive und dem Mailpostfach, dazu die Zähler aus dem Energie-Dashboard und – falls vorhanden – der neueste Finanzguru-Export („laut Konto“). „Aktualisieren“ holt Dokumente, Mails und Preise sofort.",
-      "Zählerstände aus Home Assistant zählen nur als Differenz seit der letzten Ablesung – welchen Zähler Home Assistant misst, spielt also keine Rolle.",
-      "Die Integration liest nur – Paperless, Drive und Mails, ohne Markierungen zu ändern – und speichert keine Zugangsdaten. Vorsorge-Dokumente erkennt sie nur an Titel und Überschrift, nie am Inhalt.",
-      `<b>Ordner in Synology Drive (neu in 1.10):</b> Welche Ordner gelesen werden, sagt peBs Ordnerstruktur – Strom &amp; Gas, Heizung &amp; Energie, Nebenkosten &amp; Gemeinde, Kauf &amp; Grundbuch sowie Recht &amp; Vorsorge aus ihrer angelegten Struktur, in allen Bereichen (z. B. „Meine Dateien“ und ein gemeinsamer Ordner). Hat ein Bereich noch keine Struktur (etwa ein gemeinsamer Ordner vor dem Aufräumen), nennt peBs Ordnerstruktur dort die vorhandenen Ordner, die zu diesen Themen passen; Ordner mit unklarem Inhalt bleiben außen vor. Benennst oder verschiebst du dort einen dieser Ordner, liest diese Integration von selbst den neuen. Eigene Ordner aus den Einstellungen kommen dazu; ohne peBs Ordnerstruktur sucht sie wie bisher selbst. Ordner, die es nicht mehr gibt, werden übersprungen und oben als Meldung genannt.${this._driveOrdnerText()}`,
-      "Jeder Hinweis hat eine Quelle und lässt sich als erledigt, ignoriert oder mit Notiz beantworten. Alle Fristen stehen auch im Kalender „peBs Strom &amp; Wasser Fristen“.",
+    // Bedienung – gleich in allen drei Karten
+    const bedienung = [
       "<b>Speichern:</b> Der gedrückte Knopf blinkt „Wird gespeichert …“ und zeigt danach „✓ Gespeichert“ – klappt es nicht, steht dort rot „✗ Nicht gespeichert“ mit dem Grund darunter. Klappt das Eingabefeld nach dem Speichern zu, steht der Stand an seiner Überschrift.",
       "<b>Markieren und kopieren:</b> Texte und Zahlen lange antippen (Handy, Tablet) oder mit der Maus ziehen bzw. doppelt klicken – dann wie gewohnt kopieren. Solange etwas markiert ist, aktualisiert sich die Karte nicht, damit die Markierung bleibt; danach holt sie es nach. In Diagrammen zeigt ein Tipp auf einen Balken, Punkt oder ein Stück die Werte in einem Zettel: Er bleibt stehen, bis du daneben tippst, lässt sich markieren und hat „Kopieren“ für alles.",
       "<b>✕ zum Leeren:</b> Steht in einem Such- oder Eingabefeld etwas, zeigt es rechts ein ✕ – in Suchfeldern immer, in den anderen Feldern, während du darin schreibst (am Rechner auch beim Darüberfahren). Ein Tipp darauf leert das Feld; ein Suchfeld leert sich, ohne dass die Tastatur aufgeht. Strg+Z holt den Text gleich danach zurück. Datum und Uhrzeit haben kein ✕.",
       "<b>Aktualisieren:</b> Drückst du oben „Aktualisieren“, dreht sich das ⟳ und ein Lichtstreifen läuft über den Knopf („Wird aktualisiert …“), bis Dokumente, Mails und Preise neu geholt sind. Danach steht dort kurz „Aktualisiert“ mit ✓ (grün) – klappt es nicht, „Nicht aktualisiert“ (rot) mit dem Grund darunter. Holt die Integration gerade von selbst neue Daten (Zeitplan), dreht sich der Knopf ebenfalls.",
-      "<b>Weitergeben und fragen:</b> Unter jedem Hinweis, dem Stromvertrag und der Prognose, der Schlussrechnung, „Fest oder dynamisch?“, jeder Grundsteuer, jedem Vorsorge-Punkt und Begriff, jedem Aufräum-Befund, den Vorschlägen und jeder Frist stehen <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>. Teilen schickt den Text an eine App (in der Android-App von Home Assistant „Teilen mit …“, dort „Nur einmal“ wählen), Als Aufgabe öffnet das Formular von peBs Familienaufgaben vorausgefüllt (danach steht „Als Aufgabe angelegt: …“ auf jedem Gerät – ab peBs Familienaufgaben 1.13.0; erledigt mit „erledigt“ dahinter, gelöscht ohne Hinweis), Claude fragen schickt die Frage samt Text an den peBs Assistenten – die Antwort steht darunter.",
+    ];
+    const weitergeben = (wo) => `<b>Weitergeben und fragen:</b> ${wo} stehen <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>. Teilen schickt den Text an eine App (in der Android-App von Home Assistant „Teilen mit …“, dort „Nur einmal“ wählen), Als Aufgabe öffnet das Formular von peBs Familienaufgaben vorausgefüllt (danach steht „Als Aufgabe angelegt: …“ auf jedem Gerät – ab peBs Familienaufgaben 1.13.0; erledigt mit „erledigt“ dahinter, gelöscht ohne Hinweis), Claude fragen schickt die Frage samt Text an den peBs Assistenten – die Antwort steht darunter.`;
+    const quelleDaten = "Die Daten kommen aus der Integration peBs Strom &amp; Wasser, die auch die Karte „Strom, Wasser &amp; Haus“ füllt – „Aktualisieren“ holt dort alles neu, für alle Karten.";
+    if (this._karte === "vorsorge") {
+      return this._hilfe("allgemein", "Wichtig zu wissen", [
+        "<b>Sachliche Übersicht mit Quellen</b> – keine Rechts- oder Steuerberatung. Freibeträge, Steuersätze und Fristen stehen mit Stand und Quelle in der Integration. Für Testament, Erbvertrag und Vollmachten lohnt ein Termin beim Notar oder einer Fachanwältin für Erbrecht.",
+        "Vorsorge-Dokumente werden nur an Titel und Überschrift in Paperless-ngx und Synology Drive erkannt (in Drive z. B. im Ordner Recht &amp; Vorsorge, den peBs Ordnerstruktur nennt) – ihr Inhalt wird nie ausgewertet oder angezeigt. Die Integration liest nur und speichert keine Zugangsdaten.",
+        "Liegt etwas nur auf Papier im Ordner, den Punkt von Hand als erledigt markieren und in der Notiz festhalten, wo es liegt.",
+        quelleDaten,
+        ...bedienung,
+        weitergeben("Unter jedem aufgeklappten Vorsorge-Punkt, jedem Hinweis und jedem Begriff"),
+      ]);
+    }
+    if (this._karte === "ordnung") {
+      return this._hilfe("allgemein", "Wichtig zu wissen", [
+        "Gezählt werden nur die Metadaten in Paperless-ngx – Titel, Datum, Typ, Korrespondent und Tags –, einmal am Tag beim Abruf (Einstellung „Paperless-Ordnung auswerten“ von peBs Strom &amp; Wasser). Inhalte werden nicht gelesen; auch „Zugangsdaten als Dokument“ wird nur am Titel erkannt.",
+        "In Paperless wird nichts geändert – aufräumen machst du selbst dort. Die Beispiele unter einem Befund öffnen das Dokument in Paperless.",
+        quelleDaten,
+        ...bedienung,
+        weitergeben("Unter jedem Befund und unter den Vorschlägen"),
+      ]);
+    }
+    return this._hilfe("allgemein", "Wichtig zu wissen", [
+      "<b>Sachliche Übersicht mit Quellen</b> – keine Rechts-, Steuer- oder Energieberatung. Richtwerte, Tarife und Steuersätze stehen mit Stand und Quelle in der Integration.",
+      "Die Zahlen kommen von selbst aus Rechnungen, Verträgen und Bescheiden in Paperless-ngx, Synology Drive und dem Mailpostfach, dazu die Zähler aus dem Energie-Dashboard und – falls vorhanden – der neueste Finanzguru-Export („laut Konto“). „Aktualisieren“ holt Dokumente, Mails und Preise sofort.",
+      "Zählerstände aus Home Assistant zählen nur als Differenz seit der letzten Ablesung – welchen Zähler Home Assistant misst, spielt also keine Rolle.",
+      "Die Integration liest nur – Paperless, Drive und Mails, ohne Markierungen zu ändern – und speichert keine Zugangsdaten.",
+      "<b>Erbe &amp; Vorsorge und Paperless-Ordnung (neu in 1.11):</b> Beides hat jetzt eine eigene Karte und einen eigenen Tab – „Erbe &amp; Vorsorge“ im Dashboard Finanzen, „Paperless-Ordnung“ im Dashboard Persönlicher Assistent (neben „Ordnerstruktur“). Diese Karte zeigt nur noch, was ums Haus geht: Strom, Heizung &amp; PV, Wasser, Grundsteuer &amp; Abgaben und Fristen. „Das Wichtigste jetzt“, die Kachel Sparpotenzial und der Sensor „Offene Hinweise“ zählen nur diese Hinweise; Testament, Vollmachten oder Zugangsdaten in Paperless stehen nur noch in ihrer eigenen Karte. Im Fenster „Karte hinzufügen“ heißen die beiden „peBs Erbe &amp; Vorsorge“ und „peBs Paperless-Ordnung“.",
+      `<b>Ordner in Synology Drive (neu in 1.10):</b> Welche Ordner gelesen werden, sagt peBs Ordnerstruktur – Strom &amp; Gas, Heizung &amp; Energie, Nebenkosten &amp; Gemeinde, Kauf &amp; Grundbuch sowie Recht &amp; Vorsorge (für die Karte Erbe &amp; Vorsorge) aus ihrer angelegten Struktur, in allen Bereichen (z. B. „Meine Dateien“ und ein gemeinsamer Ordner). Hat ein Bereich noch keine Struktur (etwa ein gemeinsamer Ordner vor dem Aufräumen), nennt peBs Ordnerstruktur dort die vorhandenen Ordner, die zu diesen Themen passen; Ordner mit unklarem Inhalt bleiben außen vor. Benennst oder verschiebst du dort einen dieser Ordner, liest diese Integration von selbst den neuen. Eigene Ordner aus den Einstellungen kommen dazu; ohne peBs Ordnerstruktur sucht sie wie bisher selbst. Ordner, die es nicht mehr gibt, werden übersprungen und oben als Meldung genannt.${this._driveOrdnerText()}`,
+      "Jeder Hinweis hat eine Quelle und lässt sich als erledigt, ignoriert oder mit Notiz beantworten. Alle Fristen stehen auch im Kalender „peBs Strom &amp; Wasser Fristen“.",
+      ...bedienung,
+      weitergeben("Unter jedem Hinweis, dem Stromvertrag und der Prognose, der Schlussrechnung, „Fest oder dynamisch?“, jeder Grundsteuer und jeder Frist"),
     ]);
   }
 
@@ -2026,8 +2076,9 @@ class PebsStromWasserKarte extends HTMLElement {
     const titel = "So funktioniert's";
     const texte = {
       uebersicht: [
-        "Kacheln für Strompreis, Stromkosten und Abschlag, Wasser, Grundsteuer, laufende Hauskosten, Sparpotenzial, Autarkie, Vorsorge und die nächste Frist – antippen führt in den passenden Bereich.",
+        "Kacheln für Strompreis, Stromkosten und Abschlag, Wasser, Grundsteuer, laufende Hauskosten, Sparpotenzial, Autarkie und die nächste Frist – antippen führt in den passenden Bereich.",
         "„Was kostet das Haus im Monat?“, „Das Wichtigste jetzt“, die nächsten 12 Monate und die Energie- und Wasserkosten je Jahr.",
+        "<b>Neu in 1.11:</b> Die Kachel Vorsorge ist weg; „Das Wichtigste jetzt“ und die Zahl der offenen Hinweise zeigen nur noch Hinweise rund ums Haus. Wo Erbe &amp; Vorsorge und die Paperless-Ordnung jetzt stehen, steht oben unter „Wichtig zu wissen“.",
         "Das Drucker-Symbol oben druckt die Übersicht.",
         "Unter jedem Hinweis in „Das Wichtigste jetzt“: <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>.",
       ],
@@ -2058,11 +2109,13 @@ class PebsStromWasserKarte extends HTMLElement {
         "Checkliste: Testament, Vorsorgevollmacht, Patientenverfügung, Sorgerechts- und Betreuungsverfügung, digitaler Nachlass und mehr – erkannt nur an Titeln; abhaken und Notizen gehen von Hand.",
         "Wer ohne Testament erbt, die wichtigsten Begriffe, ein <b>Erbschaftsteuer-Rechner</b> mit Freibeträgen, Versorgungsfreibetrag und Familienheim sowie Schritte und Fristen im Erbfall.",
         "Unter jedem aufgeklappten Vorsorge-Punkt und jedem Begriff: <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> (Tag #Vorsorge).",
+        "<b>Neu in 1.11 – eigene Karte:</b> Erbe &amp; Vorsorge war bisher ein Bereich der Karte Strom &amp; Wasser und steht jetzt für sich: Karte „peBs Erbe &amp; Vorsorge“ (<code>type: custom:pebs-vorsorge-karte</code>), im Dashboard Finanzen als eigener Tab „Erbe &amp; Vorsorge“. Die Hinweise zu Testament, Vorsorgevollmacht, Sorgerechtsverfügung und Co. stehen nur noch hier, nicht mehr in „Das Wichtigste jetzt“ von Strom &amp; Wasser. Häkchen, Notizen, Antworten und angelegte Aufgaben sind dieselben wie vorher.",
       ],
       ordnung: [
         "Paperless durchgezählt – je Jahr, Monat, Typ und Korrespondent – mit dem Ordnungsgrad.",
         "<b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> unter jedem Befund und unter den Vorschlägen.",
         "Befunde und Vorschläge: Zugangsdaten als Dokument, volle Posteingänge, unplausible Daten, Titel wie Dateinamen, mögliche Doppel, fehlende Typen, Korrespondenten oder Tags, fast gleiche Tags. Geändert wird in Paperless nichts.",
+        "<b>Neu in 1.11 – eigene Karte:</b> Die Paperless-Ordnung war bisher der Bereich „Ordnung“ der Karte Strom &amp; Wasser und steht jetzt für sich: Karte „peBs Paperless-Ordnung“ (<code>type: custom:pebs-paperless-ordnung-karte</code>), im Dashboard Persönlicher Assistent als eigener Tab „Paperless-Ordnung“ neben „Ordnerstruktur“. Die wichtigen Befunde – etwa Zugangsdaten als Dokument – stehen nicht mehr in „Das Wichtigste jetzt“ von Strom &amp; Wasser. <b>Erledigt</b>, <b>Ignorieren</b> und <b>Notiz</b> gibt es jetzt direkt unter diesen Befunden; ein erledigter oder ignorierter Befund wird blass, „Zurücksetzen“ holt ihn zurück.",
       ],
       fristen: [
         "Alle Fristen nach Datum – Kündigung, Schlussrechnung, Raten und mehr – mit ihrer Quelle; wichtige sind hervorgehoben.",
@@ -2273,12 +2326,22 @@ class PebsStromWasserKarte extends HTMLElement {
     return `<details class="tabelle"${offen ? " open" : ""}><summary>Tabelle</summary><table><thead><tr>${kopf.map((k, i) => `<th${kl(i)}>${esc(k)}</th>`).join("")}</tr></thead><tbody>${zeilen.map((z) => `<tr>${z.map((x, i) => `<td${kl(i)}>${x}</td>`).join("")}</tr>`).join("")}</tbody></table></details>`;
   }
 
-  _hinweis(h, kompakt = false) {
+  // Deine Antwort auf einen Hinweis (Erledigt, Ignoriert, Notiz) – unter jedem Hinweis und unter den Paperless-Befunden
+  _antwortText(h) {
     const a = h.antwort;
-    const antwortText = a ? `<div class="antwort"><ha-icon icon="mdi:comment-check-outline"></ha-icon> ${esc({ erledigt: "Erledigt", ignorieren: "Ignoriert", notiz: "Notiz" }[a.art] || a.art)} am ${datum(a.zeit)}${a.notiz ? `: ${esc(a.notiz)}` : ""}</div>` : "";
-    const knoepfe = kompakt ? "" : `<div class="knoepfe klein">
+    return a ? `<div class="antwort"><ha-icon icon="mdi:comment-check-outline"></ha-icon> ${esc({ erledigt: "Erledigt", ignorieren: "Ignoriert", notiz: "Notiz" }[a.art] || a.art)} am ${datum(a.zeit)}${a.notiz ? `: ${esc(a.notiz)}` : ""}</div>` : "";
+  }
+
+  _antwortKnoepfe(h) {
+    const a = h.antwort;
+    return `<div class="knoepfe klein">
       ${!a || a.art === "notiz" ? `<button class="knopf flach" data-aktion="antwort" data-hinweis="${esc(h.id)}" data-antwort="erledigt">Erledigt</button><button class="knopf flach" data-aktion="antwort" data-hinweis="${esc(h.id)}" data-antwort="ignorieren">Ignorieren</button>` : `<button class="knopf flach" data-aktion="antwort" data-hinweis="${esc(h.id)}" data-antwort="zuruecksetzen">Zurücksetzen</button>`}
       <details class="notiz"><summary>Notiz</summary><textarea data-notiz="${esc(h.id)}" rows="2">${esc(a?.notiz || "")}</textarea><button class="knopf flach" data-aktion="antwort" data-hinweis="${esc(h.id)}" data-antwort="notiz">Notiz speichern</button></details></div>`;
+  }
+
+  _hinweis(h, kompakt = false) {
+    const antwortText = this._antwortText(h);
+    const knoepfe = kompakt ? "" : this._antwortKnoepfe(h);
     const beispiele = !kompakt && h.beispiele?.length ? `<div class="klein">${h.beispiele.slice(0, 5).map((b) => (b.url ? `<a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.titel)}</a>` : esc(b.titel))).join(" · ")}</div>` : "";
     return `<div class="befund ${h.offen ? "" : "erledigt"}">
       <div class="b-kopf">${this._schwere(h.schwere)}<ha-icon class="bereich" icon="${BEREICH_ICON[h.bereich] || "mdi:circle-small"}"></ha-icon><b>${esc(h.titel)}</b></div>
@@ -2525,11 +2588,11 @@ class PebsStromWasserKarte extends HTMLElement {
       this._kachel("Laufende Hauskosten", eur0(k.hauskosten_monat), `pro Monat · ${eur0(k.hauskosten_jahr)} im Jahr`, "mdi:home-currency-usd", "abgaben"),
       this._kachel("Sparpotenzial", eur0(k.sparpotenzial), `${k.hinweise_offen} offene Hinweise${k.hinweise_hoch ? `, ${k.hinweise_hoch} wichtig` : ""}`, "mdi:piggy-bank-outline"),
       k.autarkie_12m !== null && k.autarkie_12m !== undefined ? this._kachel("Autarkie (12 Monate)", proz(k.autarkie_12m), k.jaz_12m ? `Wärmepumpe JAZ ${fmtZahl(k.jaz_12m, 1)}` : "", "mdi:solar-power-variant", "energie") : "",
-      this._kachel("Vorsorge", `${k.vorsorge?.erfuellt ?? 0}/${k.vorsorge?.gesamt ?? 0}`, "Punkte erledigt", "mdi:shield-home", "vorsorge"),
-      frist ? this._kachel("Nächste Frist", datum(frist.datum), `${esc(frist.titel)} (in ${tageBis(frist.datum)} Tagen)`, "mdi:calendar-alert", "fristen") : "",
+      frist ?this._kachel("Nächste Frist", datum(frist.datum), `${esc(frist.titel)} (in ${tageBis(frist.datum)} Tagen)`, "mdi:calendar-alert", "fristen") : "",
     ].join("");
     const haus = (d.abgaben?.hauskosten?.posten || []).map((p) => ({ name: p.name, wert: p.monat, farbe: this._f({ Strom: "strom", "Wasser & Abwasser": "wasser", Grundsteuer: "steuer", Einspeisevergütung: "einspeisung", Abfall: "gas", Rundfunkbeitrag: "wp", "Haus-Versicherungen": "wallbox" }[p.name] || "steuer"), tip: `<b>${esc(p.name)}</b><br>${eur(p.monat)} im Monat<br>${eur0(p.jahr)} im Jahr<br><small>${esc(p.quelle)}</small>` }));
-    const top = (d.hinweise || []).filter((h) => h.offen).slice(0, 6);
+    // Nur Hinweise rund ums Haus – Erbe & Vorsorge und Paperless-Ordnung haben eigene Karten (ab 1.11.0)
+    const top = (d.hinweise || []).filter((h) => h.offen && HAUS_BEREICHE.includes(h.bereich)).slice(0, 6);
     // Kosten je Jahr: Strom, Gas, Wasser (Einspeisung im Tooltip)
     const jahre = new Set();
     const strom = {}; const gas = {}; const wasser = {}; const ein = {};
@@ -2872,10 +2935,12 @@ class PebsStromWasserKarte extends HTMLElement {
     if (mm.length) teil += `<h3>Neu abgelegt je Monat</h3>${this._saeulen({ labels: mm.map((m) => monat(m.monat)), hoehe: 180, kurz: (x) => fmtZahl(x, 0), lang: (x) => fmtZahl(x, 0), reihen: [{ name: "abgelegt", farbe: this._f("einspeisung"), werte: mm.map((m) => m.anzahl) }] })}`;
     teil += `<div class="zwei"><div><h4>Häufigste Typen</h4>${this._balkenH((o.je_typ || []).slice(0, 8).map((x) => ({ name: x.name, wert: x.anzahl, farbe: x.name === "ohne Typ" ? STATUS_FARBE.info : this._f("wp") })), { kurz: (x) => fmtZahl(x, 0), breiteName: 140, halb: true })}</div>
       <div><h4>Häufigste Korrespondenten</h4>${this._balkenH((o.je_korrespondent || []).slice(0, 8).map((x) => ({ name: x.name, wert: x.anzahl, farbe: x.name === "ohne Korrespondent" ? STATUS_FARBE.info : this._f("gas") })), { kurz: (x) => fmtZahl(x, 0), breiteName: 140, halb: true })}</div></div>`;
-    teil += `<h3>Was sich aufräumen lässt</h3>${(o.befunde || []).map((b) => `<div class="befund"><div class="b-kopf">${this._schwere(b.schwere)}<b>${esc(b.titel)}</b><span class="chip">${b.anzahl}</span></div><p>${esc(b.text)}</p>
+    // Wichtige Befunde sind zugleich Hinweise (gleiche Kennung): Erledigt, Ignorieren und Notiz direkt am Befund (ab 1.11.0)
+    const hinweise = new Map((this._d.hinweise || []).filter((h) => h.bereich === "ordnung").map((h) => [h.id, h]));
+    teil += `<h3>Was sich aufräumen lässt</h3>${(o.befunde || []).map((b) => { const h = hinweise.get(b.id); return `<div class="befund${h && !h.offen ? " erledigt" : ""}"><div class="b-kopf">${this._schwere(b.schwere)}<b>${esc(b.titel)}</b><span class="chip">${b.anzahl}</span></div><p>${esc(b.text)}</p>
         ${(b.beispiele || []).length ? `<div class="klein">${b.beispiele.map((x) => (x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.titel || x.id)}</a>` : esc(x.titel))).join(" · ")}${b.anzahl > b.beispiele.length ? ` … (+${b.anzahl - b.beispiele.length})` : ""}</div>` : ""}
         ${(b.gruppen || []).length ? `<ul class="klein">${b.gruppen.map((g) => `<li>${g.map((x) => `${esc(x.name)} (${x.anzahl})`).join(" ≈ ")}</li>`).join("")}</ul>` : ""}
-        ${(b.namen || []).length ? `<div class="klein">${b.namen.map(esc).join(", ")}</div>` : ""}${this._bereichWg(`ordnung:${b.titel}`, `Paperless aufräumen: ${b.titel}`, ".befund")}</div>`).join("") || `<div class="leer klein">Alles ordentlich.</div>`}
+        ${(b.namen || []).length ? `<div class="klein">${b.namen.map(esc).join(", ")}</div>` : ""}${h ? this._antwortText(h) : ""}${this._bereichWg(`ordnung:${b.titel}`, `Paperless aufräumen: ${b.titel}`, ".befund")}${h ? this._antwortKnoepfe(h) : ""}</div>`; }).join("") || `<div class="leer klein">Alles ordentlich.</div>`}
       <h3>Vorschläge</h3><ul class="tipps">${(o.vorschlaege || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
       ${(o.vorschlaege || []).length ? PebsWeitergeben.knoepfe(this, { id: "ordnung:vorschlaege", titel: "Paperless aufräumen: Vorschläge", text: o.vorschlaege.map((t) => `• ${t}`).join("\n"), quelle: HERKUNFT, tags: ["Ordnung"] }) : ""}`;
     return teil;
@@ -2899,7 +2964,7 @@ class PebsStromWasserKarte extends HTMLElement {
     const d = this._d; if (!d) return;
     const k = d.kennzahlen || {};
     const fakten = [["Strompreis", ct(k.strompreis_ct)], ["Lieferant", k.lieferant || "–"], ["Stromkosten/Jahr", eur0(k.strom_kosten_jahr)], ["Wasser/Jahr", eur0(k.wasser_kosten_jahr)], ["Grundsteuer/Jahr", eur0(k.grundsteuer_jahr)], ["Hauskosten/Monat", eur0(k.hauskosten_monat)]];
-    const hs = (d.hinweise || []).filter((h) => h.offen).map((h) => `<li><b>${esc(SCHWERE_TEXT[h.schwere] || "")}:</b> ${esc(h.titel)}${h.frist ? ` (bis ${datum(h.frist)})` : ""}</li>`).join("");
+    const hs = (d.hinweise || []).filter((h) => h.offen && HAUS_BEREICHE.includes(h.bereich)).map((h) => `<li><b>${esc(SCHWERE_TEXT[h.schwere] || "")}:</b> ${esc(h.titel)}${h.frist ? ` (bis ${datum(h.frist)})` : ""}</li>`).join("");
     const fr = (d.fristen || []).map((f) => `<tr><td>${datum(f.datum)}</td><td>${esc(f.titel)}</td></tr>`).join("");
     const vs = (d.strom?.vertraege || []).map((v) => `<tr><td>${esc(v.lieferant)}</td><td>${esc(v.tarif || "")}</td><td>${datum(v.von)} – ${v.bis ? datum(v.bis) : "laufend"}</td><td>${ct(v.ap_ct_brutto)}</td></tr>`).join("");
     const w = window.open("", "_blank");
@@ -3010,8 +3075,22 @@ class PebsStromWasserKarte extends HTMLElement {
   }
 }
 
-if (!customElements.get("pebs-strom-wasser-karte")) {
-  customElements.define("pebs-strom-wasser-karte", PebsStromWasserKarte);
-  window.customCards = window.customCards || [];
-  window.customCards.push({ type: "pebs-strom-wasser-karte", name: "peBs Strom & Wasser", description: "Strom, Heizung & PV, Wasser, Grundsteuer, Erbe & Vorsorge, Ordnung und Fristen", preview: false });
+// Eigene Karten für Erbe & Vorsorge und die Paperless-Ordnung (ab 1.11.0) – gleiche Daten, nur ihr Bereich, ohne Tabs
+class PebsVorsorgeKarte extends PebsStromWasserKarte {
+  static get KARTE() { return "vorsorge"; }
 }
+
+class PebsPaperlessOrdnungKarte extends PebsStromWasserKarte {
+  static get KARTE() { return "ordnung"; }
+}
+
+[
+  ["pebs-strom-wasser-karte", PebsStromWasserKarte, "peBs Strom & Wasser", "Rund ums Haus: Strom, Heizung & PV, Wasser, Grundsteuer & Abgaben und Fristen"],
+  ["pebs-vorsorge-karte", PebsVorsorgeKarte, "peBs Erbe & Vorsorge", "Vorsorge-Checkliste (Testament, Vollmachten, Verfügungen …), gesetzliche Erbfolge, Erbschaftsteuer-Rechner und Schritte im Erbfall"],
+  ["pebs-paperless-ordnung-karte", PebsPaperlessOrdnungKarte, "peBs Paperless-Ordnung", "Paperless durchgezählt mit Ordnungsgrad, Befunden (z. B. Zugangsdaten als Dokument, Doppel) und Aufräumvorschlägen"],
+].forEach(([tag, klasse, name, beschreibung]) => {
+  if (customElements.get(tag)) return;
+  customElements.define(tag, klasse);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: tag, name, description: beschreibung, preview: false });
+});

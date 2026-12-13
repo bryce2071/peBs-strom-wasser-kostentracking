@@ -10,6 +10,10 @@ from typing import Any
 from .hilfen import d, iso, plus_tage
 from .wissen import STROM, quelle
 
+# Hinweise rund ums Haus (Karte „peBs Strom & Wasser“). Erbe & Vorsorge und die Paperless-Ordnung haben seit 1.11.0
+# eigene Karten und zählen nicht bei den offenen Hinweisen und im Sparpotenzial des Hauses mit.
+HAUS_BEREICHE = ("strom", "energie", "wasser", "abgaben")
+
 
 def _de(iso_tag: str | None) -> str:
     t = d(iso_tag)
@@ -339,6 +343,12 @@ def kennzahlen(strom: dict[str, Any], energie: dict[str, Any], wasser: dict[str,
     prog = strom.get("prognose") or {}
     l12 = energie.get("letzte12") or {}
     offen = [x for x in hs if x["offen"]]
+    haus = [x for x in offen if x.get("bereich") in HAUS_BEREICHE]
+
+    def zahl(bereich: str) -> dict[str, int]:
+        xs = [x for x in offen if x.get("bereich") == bereich]
+        return {"hinweise_offen": len(xs), "hinweise_hoch": sum(1 for x in xs if x["schwere"] == "hoch")}
+
     kommend = [x for x in fr if x["datum"] >= heute_iso]
     naechste = next((x for x in kommend if x["wichtig"]), kommend[0] if kommend else None)
     return {
@@ -353,9 +363,11 @@ def kennzahlen(strom: dict[str, Any], energie: dict[str, Any], wasser: dict[str,
         "hauskosten_jahr": (abgaben.get("hauskosten") or {}).get("summe_jahr"),
         "autarkie_12m": l12.get("autarkie"), "jaz_12m": l12.get("jaz"), "pv_12m": l12.get("pv"),
         "einspeisung_12m": l12.get("einspeisung"), "erloes_12m": l12.get("erloes"),
-        "vorsorge": {"erfuellt": vorsorge.get("erfuellt"), "gesamt": vorsorge.get("gesamt")},
+        "vorsorge": {"erfuellt": vorsorge.get("erfuellt"), "gesamt": vorsorge.get("gesamt"), **zahl("vorsorge")},
+        "ordnung": {"ordnungsgrad": (ordnung or {}).get("ordnungsgrad"), **zahl("ordnung")},
         "ordnungsgrad": (ordnung or {}).get("ordnungsgrad"),
-        "hinweise_offen": len(offen), "hinweise_hoch": sum(1 for x in offen if x["schwere"] == "hoch"),
-        "sparpotenzial": round(sum(x.get("ersparnis") or 0 for x in offen), 2),
+        # nur Strom, Heizung & PV, Wasser, Grundsteuer & Abgaben (HAUS_BEREICHE)
+        "hinweise_offen": len(haus), "hinweise_hoch": sum(1 for x in haus if x["schwere"] == "hoch"),
+        "sparpotenzial": round(sum(x.get("ersparnis") or 0 for x in haus), 2),
         "naechste_frist": naechste, "stand": iso(d(heute_iso)),
     }
