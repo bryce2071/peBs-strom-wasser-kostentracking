@@ -457,6 +457,44 @@
           "description": "Only show what would happen."
         }
       }
+    },
+    "paperless_pruefen": {
+      "name": "Paperless: check again",
+      "description": "Re-read only the Paperless overview of Paperless-Ordnung right away and recalculate the findings – faster than Refresh."
+    },
+    "paperless_aufraeumen": {
+      "name": "Paperless: unused entries and “leave as is”",
+      "description": "Check unused tags and document types, delete them (freshly checked, with backup; admins only), keep them on purpose or restore them – and leave documents of a finding as they are (ausnehmen) or count them again (einbeziehen).",
+      "fields": {
+        "aktion": {
+          "name": "Action",
+          "description": "pruefen, loeschen, behalten, nicht_behalten, wiederherstellen, ausnehmen or einbeziehen."
+        },
+        "art": {
+          "name": "Kind",
+          "description": "tag or typ."
+        },
+        "id": {
+          "name": "ID",
+          "description": "ID of the tag or document type in Paperless."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Name of the entry (for display)."
+        },
+        "alle": {
+          "name": "All",
+          "description": "All unused ones at once (loeschen, pruefen)."
+        },
+        "befund": {
+          "name": "Finding",
+          "description": "For ausnehmen/einbeziehen: ID of the finding, e.g. ordnung_ohne_korr."
+        },
+        "dokumente": {
+          "name": "Documents",
+          "description": "For ausnehmen/einbeziehen: Paperless IDs (einbeziehen without: all)."
+        }
+      }
     }
   }
 }

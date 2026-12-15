@@ -26,6 +26,11 @@
   ist. Paperless übergeht unlesbare Filter und liefert dann alle Dokumente – deshalb nur Dokumente ändern, die das
   Doppel wirklich tragen. Vorab-Prüfungen in `ordnung.py` (`objekt_finden`, `zusammenfuehren_pruefen`); Tests mit
   einem Paperless im Speicher (`tests/paperless_fake.py`) in `tests/test_aufraeumen.py` und `tests/test_ordnung.py`.
+  Ab 1.15.0 (vom Nutzer so gewollt) zusätzlich: unbenutzte Tags und Dokumenttypen löschen und wiederherstellen
+  (`aufraeumen.unbenutzt_pruefen`/`unbenutzt_loeschen`/`wiederherstellen` über `quellen.paperless_unbenutzt`, Dienst
+  `paperless_aufraeumen`, nur Administratoren) – vor dem Löschen frisch prüfen (kein Dokument, kein Posteingangs-Tag,
+  keine Unter-Tags, keine Ansicht, Mailregel oder kein Workflow), Sicherung in `ordnung_geloescht`. Tags, Typen und
+  Korrespondenten einzelner Dokumente setzt weiterhin nur peBs Assistent (Aufträge an Claude, siehe unten).
   Weitere Schreibzugriffe nur nach Rücksprache. Vorsorgedokumente nur an Titel und Überschrift erkennen, nie den Inhalt auswerten oder anzeigen.
 
 ## Aufbau
@@ -50,3 +55,13 @@
   `ordnung.DOKUMENTE_MAX`); die Karte zeigt 8 und klappt den Rest auf (`_befundDoks`). Titel, Korrespondent und Typ
   einzelner Dokumente ändert diese Integration nicht (außer beim Zusammenführen oben): Das macht Claude im Chat über
   peBs Assistent (`paperless_liste`, `paperless_aendern`, ab 1.34.0 `paperless_titel` – nur Administratoren).
+- Aufräumen lassen ab 1.15.0: `ordnung.AKTIONEN` gibt Befunden ein Feld `aktion` (was, knopf); die Karte startet damit
+  `pebs_assistent.paperless_auftrag` (aktion neu, `dokumente` bzw. bei Doppeln `gruppen` aus `ordnung.doppel_gruppen`,
+  Schlüssel `pl-<Befund>`, Herkunft „peBs Strom & Wasser“) und liest Stand, Antwort, `paperless_plan` (Vorschläge,
+  so_lassen) und `paperless_ergebnis` über den Websocket `pebs_assistent/fragen`. Übernehmen, Verwerfen, Rückgängig
+  über denselben Dienst, Abbrechen/Entfernen über `pebs_assistent.auftrag`. Ereignis
+  `pebs_assistent_paperless_geaendert` → `koordinator._paperless_geaendert` (20 s sammeln) → `async_ordnung_pruefen`.
+  Ändern sich Dienst, Felder oder Ergebnis dort, hier mitziehen (Assistent: `aufraeumen.py`, `paperless_regeln.py`).
+  „So lassen“ (`ordnung_ausnahmen` je Befund) und „Behalten“ (`ordnung_behalten`) gehen in `ordnung.analysieren`
+  ein; Tags/Typen, die ein aktiver Workflow vergibt oder die für einen offenen Vorschlag angelegt sind
+  (`ordnung._vorbereitet`), zählen nicht als unbenutzt.

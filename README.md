@@ -52,8 +52,18 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
   Ab 1.12.3 zeigt ein Probelauf vorher alles, was passiert; Unter-Tags werden umgehängt statt mitgelöscht, die
   Zuweisungsregel, gespeicherte Ansichten, Mailregeln und Workflows ziehen mit, und es wird gewartet, bis Paperless
   (ab Version 3 im Hintergrund) alle Dokumente umgestellt hat. Bricht ein Schritt ab, wird nichts gelöscht.
-  Je Befund stehen alle Dokumente zum Aufklappen da (ab 1.13.0). Titel, Absender oder Typ ändert die Karte nicht –
-  das macht Claude im Chat (Befund kopieren oder teilen) über peBs Assistent (`paperless_aendern`, `paperless_titel`).
+  Je Befund stehen alle Dokumente zum Aufklappen da (ab 1.13.0). Titel, Absender oder Typ ändert die Karte nicht
+  selbst – das macht Claude über peBs Assistent.
+  **Claude räumt auf** (ab 1.15.0, braucht peBs Assistent ab 1.39.0): Befunde haben einen Knopf „Claude: …“ – Tags
+  vergeben, Korrespondenten oder Dokumenttypen zuordnen, Titel vergeben, Datum prüfen, Posteingang ergänzen, Doppel
+  prüfen. Die Dokumente des Befunds gehen als Auftrag an den Assistenten (je 20 ein Teil, Sofort-Start); Claude
+  entscheidet, der Assistent prüft und trägt ein (nur Dokumente des Befunds, vorhandene Namen, Tags nur dazu, nichts
+  überschreiben). Neue Tags oder Typen und das Löschen von Doppeln (in den Papierkorb, Tags und Notizen gehen vorher
+  ans behaltene Dokument) sind Vorschläge, die erst „Übernehmen“ umsetzt; „Rückgängig“ nimmt einen Auftrag zurück.
+  „So lassen“ nimmt Dokumente aus einem Befund. **Nochmals prüfen** liest nur die Paperless-Übersicht neu und zählt
+  die Befunde sofort neu (nach jedem Auftrag von selbst). **Unbenutzte Tags und Typen** lassen sich einzeln oder alle
+  löschen (vorher frisch geprüft: kein Dokument, keine Ansicht, Mailregel oder kein Workflow; mit Wiederherstellen)
+  oder bewusst behalten; was ein aktiver Workflow vergibt oder für einen offenen Vorschlag angelegt ist, zählt nicht.
 - **Hinweise und Fristen:** jeder Hinweis mit Quelle und lässt sich als erledigt, ignoriert oder mit Notiz
   beantworten; alle Fristen auch im Kalender `calendar.pebs_strom_wasser_fristen`. Die Haus-Karte zeigt und zählt nur
   Hinweise zu Strom, Heizung & PV, Wasser, Grundsteuer und Abgaben – die zu Erbe & Vorsorge und Paperless stehen in
@@ -107,13 +117,17 @@ Befund mit allen Dokumenten in `dokumente`), `tarif_eintragen`, `zaehlerstand_ei
 Objekt zuordnen), `hinweis_beantworten`, `checkliste_setzen`, `probelauf` (Text testweise auslesen),
 `paperless_zusammenfuehren` (fast gleiche Korrespondenten, Dokumenttypen oder Tags zusammenführen: `art`
 `korrespondent`/`typ`/`tag`, `von` eine oder mehrere Schreibweisen, `nach` der Eintrag, der bleibt – Name oder
-Kennung wie `#12` –, `probelauf` zeigt nur, was passieren würde; nur für Administratoren).
+Kennung wie `#12` –, `probelauf` zeigt nur, was passieren würde; nur für Administratoren), `paperless_pruefen`
+(Paperless-Übersicht neu lesen und die Befunde sofort neu zählen, ab 1.15.0), `paperless_aufraeumen` (ab 1.15.0, nur
+für Administratoren: unbenutzte Tags/Typen `pruefen`, `loeschen` – einzeln mit `art` tag/typ und `id` oder `alle` –,
+`behalten`, `nicht_behalten`, `wiederherstellen`; Dokumente eines Befunds `ausnehmen` bzw. `einbeziehen`).
 
 ## Datenschutz
 
 Alles bleibt in Home Assistant (`.storage/pebs_strom_wasser.*`). Gespeichert werden die ausgelesenen Fakten, nicht
-die Dokumenttexte. Paperless, WebDAV und IMAP werden nur gelesen (Mails mit `BODY.PEEK`) – einzige Ausnahme ist das
-Zusammenführen in der Paperless-Ordnung, das nur auf ausdrücklichen Wunsch in Paperless schreibt. Die Integration
+die Dokumenttexte. Paperless, WebDAV und IMAP werden nur gelesen (Mails mit `BODY.PEEK`) – Ausnahmen sind das
+Zusammenführen und das Löschen unbenutzter Tags und Typen in der Paperless-Ordnung, die nur auf ausdrücklichen Wunsch
+(Knopf und Rückfrage) in Paperless schreiben; die Aufträge an Claude trägt peBs Assistent ein. Die Integration
 speichert keine Zugangsdaten, sondern nutzt die vorhandenen Integrationen. Vorsorgedokumente werden nur an Titel und
 Überschrift erkannt, ihr Inhalt wird nicht ausgewertet. Vom Finanzguru-Export wird nur die Auswertung gespeichert
 (Summen, Raten, Anbieter), keine einzelnen Buchungen; IBANs und Kontonummern werden gar nicht erst gelesen. Das

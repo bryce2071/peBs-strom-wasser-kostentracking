@@ -50,7 +50,10 @@ def berechnen(k: dict[str, Any], daten: dict[str, Any], ha: dict[str, Any], spot
     w["konto"] = versorger.get("wasser")
     en.setdefault("einspeisung", {})["konto"] = versorger.get("einspeisung")
     v = vorsorge.auswerten(belege, e, opt, k.get("krypto"))
-    o = ordnung.analysieren(daten["inventar"], heute) if daten.get("inventar") else None
+    o = ordnung.analysieren(daten["inventar"], heute, daten.get("ordnung_behalten"), daten.get("ordnung_ausnahmen")) \
+        if daten.get("inventar") else None
+    if o is not None:  # ab 1.15.0: Stand der Übersicht und gelöschte unbenutzte (zum Wiederherstellen)
+        o.update(stand=daten.get("inventar_zeit"), geloescht=daten.get("ordnung_geloescht") or [])
     akt = s.get("aktuell") or {}
     dyn = markt.simulieren(ha.get("stunden_bezug") or {}, spot, opt["dyn_aufschlag"], opt["dyn_grundpreis"],
                            akt.get("ap_ct_brutto"), akt.get("gp_monat_brutto"), k.get("tz"))

@@ -2,6 +2,12 @@
 
 Grundlage sind nur die Metadaten (Titel, Datum, Korrespondent, Typ, Tags) – keine Inhalte. Dazu die reine Logik fürs
 Zusammenführen fast gleicher Einträge (ab 1.12.0): Eintrag finden, prüfen, Aufträge für Paperless, Rückmeldung.
+
+Ab 1.15.0: Befunde, die Claude erledigen kann, tragen ``aktion`` (was der Knopf beim peBs Assistenten bestellt, Dienst
+``pebs_assistent.paperless_auftrag``), mögliche Doppel ``doppel_gruppen``. „So lassen“ (``ausnahmen`` je Befund) nimmt
+Dokumente aus einem Befund; unbenutzte Tags und Typen haben Kennungen (``eintraege``) – was ein aktiver Workflow
+vergibt oder für einen offenen Vorschlag angelegt ist (Grundsteuer), gilt als vorbereitet, „Behalten“ merkt sich der
+Rest (``behalten``).
 """
 
 from __future__ import annotations
@@ -18,6 +24,17 @@ SENSIBEL = re.compile(r"passw|kennw|zugangsdaten|\bpin\b|\btan\b|login", re.I)
 DOKUMENTE_MAX = 200  # Dokumente je Befund in „dokumente“ (die Karte lädt sie mit)
 SYNONYME = {"pv": "photovoltaik", "photovoltaikanlage": "photovoltaik", "solaranlage": "photovoltaik",
             "eauto": "elektroauto", "emobilitaet": "elektroauto", "kfz": "auto", "pkw": "auto"}
+# Knöpfe „von Claude erledigen lassen“ (ab 1.15.0): Befund → was (Dienst pebs_assistent.paperless_auftrag) und Text
+AKTIONEN = {
+    "ordnung_posteingang": {"was": "posteingang", "knopf": "Fehlendes ergänzen"},
+    "ordnung_unplausibel": {"was": "datum", "knopf": "Datum prüfen"},
+    "ordnung_dateiname": {"was": "titel", "knopf": "Titel vergeben"},
+    "ordnung_doppelt": {"was": "doppel", "knopf": "Doppel prüfen"},
+    "ordnung_ohne_typ": {"was": "dokumenttyp", "knopf": "Dokumenttypen zuordnen"},
+    "ordnung_ohne_korr": {"was": "korrespondent", "knopf": "Korrespondenten zuordnen"},
+    "ordnung_ohne_tag": {"was": "tags", "knopf": "Tags vergeben"},
+}
+DOPPEL_GRUPPEN_MAX = 100
 # Zusammenführen: Art → (Pfad in der Paperless-API, Filter für deren Dokumente, Satzteil für die Rückmeldung)
 ARTEN = {
     "korrespondent": ("correspondents", "correspondent__id", "den Korrespondenten"),
@@ -102,8 +119,84 @@ def _vorschlaege_erledigt_pruefen(inv: dict[str, Any], docs: list[dict[str, Any]
     return aus
 
 
-def analysieren(inv: dict[str, Any], heute_iso: str) -> dict[str, Any]:
+def doppel_gruppen(docs: list[dict[str, Any]]) -> list[list[int]]:
+    """Mögliche Doppel als Gruppen: gleicher Titel und gleiches Datum oder gleicher Dateiname – wer über einen der
+    beiden Wege zusammenhängt, steht in einer Gruppe (häufige Dateinamen wie „scan.pdf“ zählen nur mit gleichem
+    Datum)."""
+    eltern: dict[int, int] = {}
+
+    def wurzel(x: int) -> int:
+        while eltern.setdefault(x, x) != x:
+            eltern[x] = eltern[eltern[x]]
+            x = eltern[x]
+        return x
+
+    schluessel: dict[tuple[str, ...], list[int]] = {}
+    for dk in docs:
+        nr = int(dk["id"])
+        titel = _norm(dk.get("title") or "")
+        datum = str(dk.get("created") or "")[:10]
+        datei = (dk.get("original_file_name") or "").lower()
+        if titel:
+            schluessel.setdefault(("t", titel, datum), []).append(nr)
+        if datei:
+            schluessel.setdefault(("d", datei), []).append(nr)
+    for ids in schluessel.values():
+        for nr in ids[1:]:
+            eltern[wurzel(nr)] = wurzel(ids[0])
+    gruppen: dict[int, list[int]] = {}
+    for ids in schluessel.values():
+        if len(ids) > 1:
+            for nr in ids:
+                g = gruppen.setdefault(wurzel(nr), [])
+                if nr not in g:
+                    g.append(nr)
+    return sorted((sorted(g) for g in gruppen.values() if len(g) > 1), key=lambda g: -g[-1])[:DOPPEL_GRUPPEN_MAX]
+
+
+def _int(x: Any) -> int | None:
+    try:
+        return int(x)
+    except (TypeError, ValueError):
+        return None
+
+
+def _vorbereitet(inv: dict[str, Any], tags: dict[Any, dict[str, Any]], typen: dict[Any, dict[str, Any]],
+                 vorschlaege_offen: list[str]) -> dict[tuple[str, int], str]:
+    """Tags und Typen, die mit Absicht (noch) kein Dokument tragen (ab 1.15.0): ein aktiver Workflow vergibt sie, oder
+    sie sind für einen offenen Vorschlag angelegt (Grundsteuer: Tag „Grundsteuer“ und Typ „Bescheid“, bis der erste
+    Bescheid da ist). Sie zählen nicht als unbenutzt und lassen sich nicht über die Karte löschen."""
+    aus: dict[tuple[str, int], str] = {}
+    for w in inv.get("workflows") or []:
+        if not w.get("aktiv"):
+            continue
+        for t in w.get("tags") or []:
+            if _int(t) is not None:
+                aus.setdefault(("tag", int(t)), f"Workflow „{w.get('name')}“ vergibt ihn")
+        for t in w.get("typen") or []:
+            if _int(t) is not None:
+                aus.setdefault(("typ", int(t)), f"Workflow „{w.get('name')}“ vergibt ihn")
+    if any(v.startswith("Grundsteuer:") for v in vorschlaege_offen):
+        for nr, t in tags.items():
+            if "grundsteuer" in str(t.get("name") or "").lower():
+                aus.setdefault(("tag", nr), "für die Grundsteuer-Bescheide angelegt (Vorschlag unten)")
+        for nr, t in typen.items():
+            if str(t.get("name") or "").strip().lower() in ("bescheid", "bescheide"):
+                aus.setdefault(("typ", nr), "für die Grundsteuer-Bescheide angelegt (Vorschlag unten)")
+    return aus
+
+
+def analysieren(inv: dict[str, Any], heute_iso: str, behalten: list[dict[str, Any]] | None = None,
+                ausnahmen: dict[str, list[int]] | None = None) -> dict[str, Any]:
+    """behalten (ab 1.15.0): unbenutzte Tags/Typen, die bleiben sollen ({art: tag|typ, id, name, zeit});
+    ausnahmen: Befund → Dokumente, die so bleiben sollen („So lassen“) – sie zählen dort nicht mehr."""
     heute = dt.date.fromisoformat(heute_iso)
+    ausnahmen = {k: {int(x) for x in v} for k, v in (ausnahmen or {}).items() if isinstance(v, list)}
+
+    def ohne(bid: str, liste: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        weg = ausnahmen.get(f"ordnung_{bid}") or set()
+        return [dk for dk in liste if int(dk["id"]) not in weg]
+
     docs = inv.get("dokumente") or []
     tags = {t["id"]: t for t in inv.get("tags") or []}
     typen = {t["id"]: t for t in inv.get("typen") or []}
@@ -120,11 +213,11 @@ def analysieren(inv: dict[str, Any], heute_iso: str) -> dict[str, Any]:
     je_korr = Counter(korr.get(dk.get("correspondent"), {}).get("name") or "ohne Korrespondent" for dk in docs)
     tag_zahl = Counter(t for dk in docs for t in dk.get("tags") or [])
     posteingang = [t["id"] for t in tags.values() if t.get("is_inbox_tag")]
-    ohne_tag = [dk for dk in docs if not dk.get("tags")]
-    ohne_typ = [dk for dk in docs if not dk.get("document_type")]
-    ohne_korr = [dk for dk in docs if not dk.get("correspondent")]
-    im_eingang = [dk for dk in docs if set(dk.get("tags") or []) & set(posteingang)]
-    dateinamen = [dk for dk in docs if DATEINAME.search((dk.get("title") or "").strip())]
+    ohne_tag = ohne("ohne_tag", [dk for dk in docs if not dk.get("tags")])
+    ohne_typ = ohne("ohne_typ", [dk for dk in docs if not dk.get("document_type")])
+    ohne_korr = ohne("ohne_korr", [dk for dk in docs if not dk.get("correspondent")])
+    im_eingang = ohne("posteingang", [dk for dk in docs if set(dk.get("tags") or []) & set(posteingang)])
+    dateinamen = ohne("dateiname", [dk for dk in docs if DATEINAME.search((dk.get("title") or "").strip())])
     unplausibel = []
     for dk in docs:
         c = str(dk.get("created") or "")[:10]
@@ -134,14 +227,24 @@ def analysieren(inv: dict[str, Any], heute_iso: str) -> dict[str, Any]:
             continue
         if tag.year < 1990 or tag > heute + dt.timedelta(days=31):
             unplausibel.append(dk)
+    unplausibel = ohne("unplausibel", unplausibel)
     titel_datum = Counter((_norm(dk.get("title") or ""), str(dk.get("created") or "")[:10]) for dk in docs)
     doppelt = [dk for dk in docs if titel_datum[(_norm(dk.get("title") or ""), str(dk.get("created") or "")[:10])] > 1
                and _norm(dk.get("title") or "")]
     dateiname_doppelt = Counter((dk.get("original_file_name") or "").lower() for dk in docs if dk.get("original_file_name"))
     doppelt += [dk for dk in docs if dateiname_doppelt[(dk.get("original_file_name") or "").lower()] > 1
                 and dk not in doppelt]
-    leere_tags = [t for t in tags.values() if not tag_zahl.get(t["id"]) and not t.get("is_inbox_tag")]
-    leere_typen = [t for t in typen.values() if not je_typ.get(t["name"])]
+    # „So lassen“ bei Doppeln: diese Dokumente zählen nicht mehr – und eine Gruppe braucht mindestens zwei
+    gruppen_doppel = doppel_gruppen(ohne("doppelt", doppelt))
+    in_gruppen = {nr for g in gruppen_doppel for nr in g}
+    doppelt = [dk for dk in doppelt if int(dk["id"]) in in_gruppen]
+    vorschlaege_offen = _vorschlaege_erledigt_pruefen(inv, docs, tags, typen)
+    vorbereitet = _vorbereitet(inv, tags, typen, vorschlaege_offen)
+    bleibt = {(str(b.get("art")), _int(b.get("id"))) for b in behalten or [] if isinstance(b, dict)}
+    leere_tags = [t for t in tags.values() if not tag_zahl.get(t["id"]) and not t.get("is_inbox_tag")
+                  and ("tag", t["id"]) not in vorbereitet and ("tag", t["id"]) not in bleibt]
+    leere_typen = [t for t in typen.values() if not je_typ.get(t["name"])
+                   and ("typ", t["id"]) not in vorbereitet and ("typ", t["id"]) not in bleibt]
     # Kennung und Art je Eintrag: damit führt die Karte die Gruppe zusammen (ab 1.12.0)
     aehnl_tags = aehnliche([{"id": t["id"], "name": t["name"], "anzahl": tag_zahl.get(t["id"], 0), "art": "tag"}
                             for t in tags.values()])
@@ -161,9 +264,13 @@ def analysieren(inv: dict[str, Any], heute_iso: str) -> dict[str, Any]:
         # beispiele: die ersten 8 (Hinweise, Karte zugeklappt); dokumente: alle (bis DOKUMENTE_MAX) – zum Aufklappen
         # in der Karte und für Claude im Chat (Dienst daten mit bereich „ordnung“), um sie aufzuräumen
         if liste:
-            befunde.append({"id": f"ordnung_{bid}", "titel": titel, "text": text, "anzahl": len(liste),
-                            "schwere": schwere, "beispiele": (beispiele or [])[:8],
-                            "dokumente": (beispiele or [])[:DOKUMENTE_MAX]})
+            b = {"id": f"ordnung_{bid}", "titel": titel, "text": text, "anzahl": len(liste), "schwere": schwere,
+                 "beispiele": (beispiele or [])[:8], "dokumente": (beispiele or [])[:DOKUMENTE_MAX]}
+            if b["id"] in AKTIONEN:
+                b["aktion"] = dict(AKTIONEN[b["id"]])
+            befunde.append(b)
+        if ausnahmen.get(f"ordnung_{bid}") and befunde and befunde[-1]["id"] == f"ordnung_{bid}":
+            befunde[-1]["ausgenommen"] = len(ausnahmen[f"ordnung_{bid}"])
 
     befund("sensibel", "Passwörter oder Zugangsdaten als Dokument",
            "In Paperless liegen Dokumente, die nach Zugangsdaten aussehen. Paperless ist kein Tresor: Volltextsuche, "
@@ -181,6 +288,8 @@ def analysieren(inv: dict[str, Any], heute_iso: str) -> dict[str, Any]:
            "(Kopieren oder Teilen).", dateinamen, "niedrig", [ref(x) for x in dateinamen])
     befund("doppelt", "Mögliche Doppel", "Gleicher Titel und gleiches Datum oder gleicher Dateiname.", doppelt,
            "niedrig", [ref(x) for x in doppelt])
+    if doppelt:
+        befunde[-1]["doppel_gruppen"] = gruppen_doppel
     befund("ohne_typ", "Ohne Dokumenttyp", "Ohne Typ fehlt die wichtigste Sortierung (Rechnung, Vertrag, Bescheid …).",
            ohne_typ, "niedrig", [ref(x) for x in ohne_typ])
     befund("ohne_korr", "Ohne Korrespondent", "Absender fehlt – Auswertungen je Versorger/Versicherer bleiben "
@@ -198,10 +307,12 @@ def analysieren(inv: dict[str, Any], heute_iso: str) -> dict[str, Any]:
                         "text": "Doppelte Schreibweisen zusammenführen.", "anzahl": len(aehnl_typen) + len(aehnl_korr),
                         "schwere": "niedrig", "gruppen": gruppen(aehnl_typen + aehnl_korr)})
     if leere_tags or leere_typen:
+        eintraege = [{"art": "tag", "id": t["id"], "name": t["name"]} for t in leere_tags] + \
+                    [{"art": "typ", "id": t["id"], "name": t["name"]} for t in leere_typen]
         befunde.append({"id": "ordnung_leer", "titel": "Unbenutzte Tags und Typen",
                         "text": "Werden von keinem Dokument genutzt – löschen oder bewusst behalten.",
-                        "anzahl": len(leere_tags) + len(leere_typen), "schwere": "niedrig",
-                        "namen": [t["name"] for t in leere_tags + leere_typen][:30]})
+                        "anzahl": len(eintraege), "schwere": "niedrig",
+                        "namen": [e["name"] for e in eintraege][:30], "eintraege": eintraege[:60]})
     vorschlaege = []
     if not inv.get("felder"):
         vorschlaege.append("Benutzerdefinierte Felder anlegen (z. B. „Betrag“, „Fällig am“, „Vertragsnummer“, "
@@ -212,7 +323,16 @@ def analysieren(inv: dict[str, Any], heute_iso: str) -> dict[str, Any]:
     if len(inv.get("ansichten") or []) < 5:
         vorschlaege.append("Gespeicherte Ansichten für wiederkehrende Fragen anlegen: „Strom & Wasser“, "
                            "„Steuer {Jahr}“, „Verträge mit Kündigungsfrist“, „Posteingang“.")
-    vorschlaege += _vorschlaege_erledigt_pruefen(inv, docs, tags, typen)
+    vorschlaege += vorschlaege_offen
+    namen_je = {"tag": tags, "typ": typen}
+    unbenutzt = {
+        "vorbereitet": [{"art": art, "id": nr, "name": namen_je[art][nr]["name"], "grund": grund}
+                        for (art, nr), grund in sorted(vorbereitet.items(), key=lambda x: str(x[1]))
+                        if nr in namen_je[art] and not (tag_zahl.get(nr) if art == "tag"
+                                                        else je_typ.get(namen_je[art][nr]["name"]))],
+        "behalten": [{**b, "name": namen_je.get(str(b.get("art")), {}).get(_int(b.get("id")), {}).get("name")
+                      or b.get("name")} for b in behalten or [] if isinstance(b, dict)],
+    }
     return {
         "anzahl": len(docs), "url": url,
         "je_jahr": [{"jahr": j, "anzahl": n} for j, n in sorted(je_jahr.items()) if j],
@@ -226,7 +346,8 @@ def analysieren(inv: dict[str, Any], heute_iso: str) -> dict[str, Any]:
                        "ohne_typ": len(ohne_typ), "ohne_korrespondent": len(ohne_korr),
                        "posteingang": len(im_eingang), "dateinamen": len(dateinamen),
                        "unplausibel": len(unplausibel), "doppelt": len(doppelt), "sensibel": len(sensibel_docs)},
-        "befunde": befunde, "vorschlaege": vorschlaege,
+        "befunde": befunde, "vorschlaege": vorschlaege, "unbenutzt": unbenutzt,
+        "ausnahmen": {k: sorted(v) for k, v in ausnahmen.items() if v},
         "ordnungsgrad": round(100 * (1 - (len(ohne_typ) + len(ohne_korr) + len(dateinamen)) / max(1, 3 * len(docs)))),
     }
 

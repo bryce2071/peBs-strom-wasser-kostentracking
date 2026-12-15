@@ -290,3 +290,37 @@ paperless_zusammenfuehren:
     probelauf:
       selector:
         boolean:
+paperless_pruefen:
+paperless_aufraeumen:
+  fields:
+    aktion:
+      required: true
+      selector:
+        select:
+          options: [pruefen, loeschen, behalten, nicht_behalten, wiederherstellen, ausnehmen, einbeziehen]
+    art:
+      selector:
+        select:
+          options: [tag, typ]
+    id:
+      example: 12
+      selector:
+        number:
+          min: 1
+          max: 1000000
+          mode: box
+    name:
+      example: "Kochrezept"
+      selector:
+        text:
+    alle:
+      selector:
+        boolean:
+    befund:
+      example: "ordnung_ohne_korr"
+      selector:
+        text:
+    dokumente:
+      example: "[12, 13]"
+      selector:
+        object:

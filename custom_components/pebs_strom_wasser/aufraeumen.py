@@ -572,3 +572,125 @@ async def _zusammenfuehren(anfrage: Anfrage, art: str, ziel_id: int, doppel_ids:
     erg["ok"] = True
     erg["text"] = (f"Zusammengeführt: {dnamen} → „{zname}“ – {_dok(len(doks))} umgestellt, "
                    f"{len(geloescht)} {a['einzahl'] if len(geloescht) == 1 else a['mehrzahl']} gelöscht.")
+
+
+# ---------------------------------------------------------------- Unbenutzte Tags und Dokumenttypen (ab 1.15.0)
+
+UNBENUTZT_ARTEN = {"tag": "tags", "typ": "document_types"}
+UNBENUTZT_MAX = 60  # Einträge je Aufruf
+SICHERUNG_FELDER = ("name", "color", "match", "matching_algorithm", "is_insensitive", "parent")
+
+
+async def _verweise(anfrage: Anfrage, art: str, nr: int) -> list[str]:
+    """Wo ein Tag bzw. Dokumenttyp noch eingetragen ist: gespeicherte Ansichten, Mailregeln, Workflows."""
+    menge = {nr}
+    aus: list[str] = []
+    for v in await alle(anfrage, "saved_views/"):
+        if any(_int(r.get("rule_type")) in ARTEN[art]["ansicht_regeln"] and _int(r.get("value")) == nr
+               for r in v.get("filter_rules") or [] if isinstance(r, dict)):
+            aus.append(f"Ansicht „{v.get('name')}“")
+    for m in await alle(anfrage, "mail_rules/"):
+        if aenderungen(m, art, menge, nr):
+            aus.append(f"Mailregel „{m.get('name')}“")
+    for w in await alle(anfrage, "workflows/"):
+        if any(aenderungen(t, art, menge, nr) for t in [*(w.get("triggers") or []), *(w.get("actions") or [])]):
+            aus.append(f"Workflow „{w.get('name')}“")
+    return aus
+
+
+async def unbenutzt_pruefen(anfrage: Anfrage, art: str, nr: int) -> dict[str, Any]:
+    """Darf ein unbenutzter Tag bzw. Dokumenttyp weg? Frisch aus Paperless geprüft: kein Dokument trägt ihn, er ist kein
+    Posteingangs-Tag, hat keine Unter-Tags, keine Ansicht, Mailregel oder kein Workflow nutzt ihn, und der Zugang darf
+    ihn ändern. Ergebnis: ok, objekt (wie Paperless ihn liefert), gruende (warum nicht)."""
+    pfad = UNBENUTZT_ARTEN.get(art)
+    if pfad is None:
+        raise PaperlessFehler(f"Unbekannte Art „{art}“ – tag oder typ.")
+    obj = await _holen(anfrage, f"{pfad}/{int(nr)}/", fehlend_ok=True)
+    if not obj:
+        return {"ok": False, "objekt": None, "gruende": ["gibt es in Paperless nicht mehr"]}
+    gruende: list[str] = []
+    n = len(await _dokumente_mit(anfrage, pfad, ARTEN[pfad]["filter"], {int(nr)}))
+    if n:
+        gruende.append(f"{_dok(n)} {'trägt' if n == 1 else 'tragen'} ihn")
+    if art == "tag" and obj.get("is_inbox_tag"):
+        gruende.append("ist der Posteingangs-Tag")
+    if art == "tag" and obj.get("children"):
+        gruende.append("hat Unter-Tags")
+    if obj.get("user_can_change") is False:
+        gruende.append("der Paperless-Zugang darf ihn nicht ändern")
+    try:
+        verweise = await _verweise(anfrage, pfad, int(nr))
+    except PaperlessFehler as err:
+        verweise = [f"Verweise nicht prüfbar ({err})"]
+    if verweise:
+        gruende.append("wird noch verwendet: " + ", ".join(verweise))
+    return {"ok": not gruende, "objekt": obj, "gruende": gruende}
+
+
+async def _admin_pruefen(anfrage: Anfrage) -> str | None:
+    st, ui = await anfrage("GET", "ui_settings/", None)
+    ich = (ui or {}).get("user") if st < 400 and isinstance(ui, dict) else None
+    if isinstance(ich, dict) and not ich.get("is_superuser"):
+        return (f"Der Paperless-Zugang von Home Assistant („{ich.get('username')}“) ist kein Administrator – er sieht "
+                "womöglich nicht alle Dokumente. Löschen geht nur mit einem Administrator-Zugang.")
+    return None
+
+
+async def unbenutzt_loeschen(anfrage: Anfrage, eintraege: list[dict[str, Any]], *, vorschau: bool = False
+                             ) -> dict[str, Any]:
+    """Unbenutzte Tags bzw. Dokumenttypen löschen – jeder wird vorher frisch geprüft (unbenutzt_pruefen); was doch
+    verwendet wird, bleibt mit Grund stehen. Je gelöschtem Eintrag eine Sicherung (Name, Farbe, Zuweisungsregel,
+    übergeordneter Tag) zum Wiederherstellen. vorschau=True ändert nichts."""
+    erg: dict[str, Any] = {"ok": True, "vorschau": vorschau, "ergebnisse": [], "text": ""}
+    hindernis = await _admin_pruefen(anfrage)
+    if hindernis:
+        return {**erg, "ok": False, "text": hindernis}
+    for e in eintraege[:UNBENUTZT_MAX]:
+        art, nr = str(e.get("art") or ""), _int(e.get("id"))
+        if art not in UNBENUTZT_ARTEN or nr is None:
+            erg["ergebnisse"].append({"art": art, "id": e.get("id"), "name": e.get("name"), "geloescht": False,
+                                      "grund": "unbekannter Eintrag"})
+            continue
+        p = await unbenutzt_pruefen(anfrage, art, nr)
+        obj = p["objekt"] or {}
+        eintrag = {"art": art, "id": nr, "name": obj.get("name") or e.get("name"), "geloescht": False}
+        if not p["ok"]:
+            erg["ergebnisse"].append({**eintrag, "grund": "; ".join(p["gruende"])})
+            continue
+        if vorschau:
+            erg["ergebnisse"].append({**eintrag, "loeschbar": True})
+            continue
+        st, antwort = await anfrage("DELETE", f"{UNBENUTZT_ARTEN[art]}/{nr}/", None, None)
+        if st >= 400 and st != 404:
+            erg["ergebnisse"].append({**eintrag, "grund": f"Paperless lehnt ab ({st}: {_kurz(antwort)})"})
+            continue
+        erg["ergebnisse"].append({**eintrag, "geloescht": True,
+                                  "sicherung": {k: obj.get(k) for k in SICHERUNG_FELDER if obj.get(k) is not None}})
+    weg = [x for x in erg["ergebnisse"] if x.get("geloescht")]
+    bleibt = [x for x in erg["ergebnisse"] if not x.get("geloescht") and not x.get("loeschbar")]
+    if vorschau:
+        erg["text"] = f"{len([x for x in erg['ergebnisse'] if x.get('loeschbar')])} lassen sich löschen."
+    else:
+        erg["text"] = ("Gelöscht: " + ", ".join("„" + str(x["name"]) + "“" for x in weg) + "." if weg
+                       else "Nichts gelöscht.")
+    if bleibt:
+        erg["text"] += " Bleibt: " + "; ".join(f"„{x['name']}“ ({x['grund']})" for x in bleibt) + "."
+    erg["ok"] = not bleibt
+    return erg
+
+
+async def wiederherstellen(anfrage: Anfrage, art: str, sicherung: dict[str, Any]) -> dict[str, Any]:
+    """Gelöschten Tag bzw. Dokumenttyp aus der Sicherung neu anlegen (gibt es den Namen inzwischen, gilt der)."""
+    pfad = UNBENUTZT_ARTEN.get(art)
+    name = str((sicherung or {}).get("name") or "").strip()
+    if pfad is None or not name:
+        raise PaperlessFehler("Zum Wiederherstellen fehlen Art oder Name.")
+    vorhanden = [o for o in await alle(anfrage, f"{pfad}/", {"name__iexact": name}) if o.get("name") == name]
+    if vorhanden:
+        return {"ok": True, "id": int(vorhanden[0]["id"]), "name": name, "text": f"„{name}“ gibt es schon wieder."}
+    daten = {k: v for k, v in sicherung.items() if k in SICHERUNG_FELDER and k != "parent" and v is not None}
+    if art == "tag" and _int(sicherung.get("parent")) is not None:
+        if await _holen(anfrage, f"tags/{int(sicherung['parent'])}/", fehlend_ok=True):
+            daten["parent"] = int(sicherung["parent"])
+    neu = await _schreiben(anfrage, "POST", f"{pfad}/", daten, f"„{name}“ wiederherstellen")
+    return {"ok": True, "id": _int((neu or {}).get("id")), "name": name, "text": f"„{name}“ ist wieder da."}

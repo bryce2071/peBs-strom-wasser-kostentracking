@@ -457,6 +457,44 @@
           "description": "Nur zeigen, was passieren würde."
         }
       }
+    },
+    "paperless_pruefen": {
+      "name": "Paperless: nochmals prüfen",
+      "description": "Nur die Paperless-Übersicht der Paperless-Ordnung sofort neu lesen und die Befunde neu berechnen – schneller als Aktualisieren."
+    },
+    "paperless_aufraeumen": {
+      "name": "Paperless: unbenutzte Einträge und „So lassen“",
+      "description": "Unbenutzte Tags und Dokumenttypen prüfen, löschen (frisch geprüft, mit Sicherung; nur Administratoren), bewusst behalten oder wiederherstellen – und Dokumente eines Befunds so lassen (ausnehmen) oder wieder mitzählen (einbeziehen).",
+      "fields": {
+        "aktion": {
+          "name": "Aktion",
+          "description": "pruefen, loeschen, behalten, nicht_behalten, wiederherstellen, ausnehmen oder einbeziehen."
+        },
+        "art": {
+          "name": "Art",
+          "description": "tag oder typ."
+        },
+        "id": {
+          "name": "Kennung",
+          "description": "Kennung des Tags bzw. Dokumenttyps in Paperless."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Name des Eintrags (für die Anzeige)."
+        },
+        "alle": {
+          "name": "Alle",
+          "description": "Alle unbenutzten auf einmal (loeschen, pruefen)."
+        },
+        "befund": {
+          "name": "Befund",
+          "description": "Bei ausnehmen/einbeziehen: Kennung des Befunds, z. B. ordnung_ohne_korr."
+        },
+        "dokumente": {
+          "name": "Dokumente",
+          "description": "Bei ausnehmen/einbeziehen: Paperless-Kennungen (einbeziehen ohne: alle)."
+        }
+      }
     }
   }
 }

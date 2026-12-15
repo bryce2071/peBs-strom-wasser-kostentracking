@@ -128,6 +128,11 @@ class FakePaperless:
                     liste = [x for x in liste if x["name"].lower() == str(params["name__iexact"]).lower()]
                 aus = [self._tag_aus(x) if art == "tags" else x for x in liste]
                 return 200, self._seite(aus, params)
+            if nr is None and methode == "POST":  # anlegen (Wiederherstellen, ab 1.15.0)
+                if any(x["name"].lower() == str(daten.get("name")).lower() for x in modell.values()):
+                    return 400, {"name": ["gibt es schon"]}
+                neu = self.objekt(art, daten["name"], **{k: v for k, v in daten.items() if k != "name"})
+                return 201, modell[neu]
             nr = int(nr)
             if nr not in modell:
                 return 404, {"detail": "Nicht gefunden."}

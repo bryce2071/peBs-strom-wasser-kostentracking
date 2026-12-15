@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_strom_wasser"
 NAME = "peBs Strom & Wasser"
-VERSION = "1.14.0"
+VERSION = "1.15.0"
 REPO = "https://github.com/bryce2071/peBs-strom-wasser-kostentracking"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -102,6 +102,10 @@ DIENST_ANTWORT = "hinweis_beantworten"
 DIENST_CHECKLISTE = "checkliste_setzen"
 DIENST_PROBELAUF = "probelauf"
 DIENST_ZUSAMMENFUEHREN = "paperless_zusammenfuehren"
+DIENST_PRUEFEN = "paperless_pruefen"  # „Nochmals prüfen“: Paperless-Übersicht sofort neu (ab 1.15.0)
+DIENST_AUFRAEUMEN = "paperless_aufraeumen"  # unbenutzte Tags/Typen, „So lassen“ (ab 1.15.0)
+AUFRAEUMEN_AKTIONEN = ("pruefen", "loeschen", "behalten", "nicht_behalten", "wiederherstellen", "ausnehmen",
+                       "einbeziehen")
 ORDNUNG_ARTEN = ("korrespondent", "typ", "tag")
 ANTWORTEN = ("erledigt", "ignorieren", "notiz", "zuruecksetzen")
 CHECKLISTE_STATUS = ("erledigt", "offen", "nicht_relevant", "zuruecksetzen")

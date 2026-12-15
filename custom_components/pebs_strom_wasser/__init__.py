@@ -4,8 +4,9 @@ Liest Rechnungen, Verträge und Bescheide aus Paperless-ngx und Synology Drive (
 Finanzguru-Vorschau per IMAP, Verbrauch und Erzeugung aus den Statistiken des Energie-Dashboards und
 Börsenstrompreise für die Simulation eines dynamischen Tarifs. Daraus entstehen Verträge mit Fristen, Kosten je
 Jahr, Prognosen, Hinweise mit Ersparnis und ein Kalender. Die Karte ``custom:pebs-strom-wasser-karte`` wird
-automatisch auf allen Dashboards geladen. In Paperless geschrieben wird nur beim Zusammenführen fast gleicher Einträge
-(Dienst ``paperless_zusammenfuehren``, ab 1.12.0).
+automatisch auf allen Dashboards geladen. In Paperless geschrieben wird nur auf Knopfdruck in der Karte
+Paperless-Ordnung: beim Zusammenführen fast gleicher Einträge (Dienst ``paperless_zusammenfuehren``, ab 1.12.0)
+und beim Löschen bzw. Wiederherstellen unbenutzter Tags und Typen (Dienst ``paperless_aufraeumen``, ab 1.15.0).
 """
 
 from __future__ import annotations
@@ -25,14 +26,17 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     ANTWORTEN,
+    AUFRAEUMEN_AKTIONEN,
     CHECKLISTE_STATUS,
     DIENST_ABRECHNUNG,
     DIENST_AKTUALISIEREN,
     DIENST_ANTWORT,
+    DIENST_AUFRAEUMEN,
     DIENST_CHECKLISTE,
     DIENST_DATEN,
     DIENST_GRUNDSTEUER,
     DIENST_PROBELAUF,
+    DIENST_PRUEFEN,
     DIENST_TARIF,
     DIENST_ZAEHLER,
     DIENST_ZUSAMMENFUEHREN,
@@ -88,6 +92,15 @@ SCHEMA_ZUSAMMEN = vol.Schema({
     vol.Required("von"): vol.All(cv.ensure_list, [cv.string], vol.Length(min=1)),
     vol.Required("nach"): cv.string,
     vol.Optional("probelauf", default=False): cv.boolean,
+})
+SCHEMA_AUFRAEUMEN = vol.Schema({
+    vol.Required("aktion"): vol.In(AUFRAEUMEN_AKTIONEN),
+    vol.Optional("art"): vol.In(("tag", "typ")),
+    vol.Optional("id"): vol.Coerce(int),
+    vol.Optional("name", default=""): cv.string,
+    vol.Optional("alle", default=False): cv.boolean,
+    vol.Optional("befund"): cv.string,
+    vol.Optional("dokumente", default=[]): vol.All(cv.ensure_list, [vol.Coerce(int)]),
 })
 # bereich: nur diesen Teil des Ergebnisses (z. B. „ordnung“ für Claude im Chat) – leer = alles für die Karte
 SCHEMA_DATEN = vol.Schema({vol.Optional("bereich"): cv.string})
@@ -188,6 +201,39 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             raise HomeAssistantError(erg["meldung"])
         return erg
 
+    async def _nur_admin(call: ServiceCall) -> None:
+        if call.context.user_id:
+            benutzer = await hass.auth.async_get_user(call.context.user_id)
+            if benutzer is None or not benutzer.is_admin:
+                raise Unauthorized(context=call.context)
+
+    async def _pruefen(call: ServiceCall) -> ServiceResponse:
+        """„Nochmals prüfen“ (ab 1.15.0): nur die Paperless-Übersicht neu lesen, Befunde sofort neu."""
+        try:
+            return await _uebersicht(hass).async_ordnung_pruefen()
+        except QuellenFehler as err:
+            raise HomeAssistantError(str(err)) from err
+
+    async def _aufraeumen(call: ServiceCall) -> ServiceResponse:
+        """Unbenutzte Tags/Typen (pruefen, loeschen, behalten, nicht_behalten, wiederherstellen) und „So lassen“
+        (ausnehmen, einbeziehen). Löschen und Wiederherstellen schreiben in Paperless – nur für Administratoren."""
+        d = call.data
+        aktion = d["aktion"]
+        u = _uebersicht(hass)
+        try:
+            if aktion in ("ausnehmen", "einbeziehen"):
+                if not d.get("befund"):
+                    raise ServiceValidationError("Bitte den Befund angeben (z. B. ordnung_ohne_korr).")
+                return await u.async_ausnahme(aktion, d["befund"], list(d.get("dokumente") or []))
+            if aktion in ("loeschen", "wiederherstellen"):
+                await _nur_admin(call)
+            if not d.get("alle") and (not d.get("art") or d.get("id") is None):
+                raise ServiceValidationError("Bitte art (tag oder typ) und id angeben – oder alle.")
+            return await u.async_unbenutzt(aktion, d.get("art") or "", d.get("id"), d.get("name") or "",
+                                           bool(d.get("alle")))
+        except QuellenFehler as err:
+            raise HomeAssistantError(str(err)) from err
+
     def anmelden(name: str, funktion: Any, schema: vol.Schema | None, antwort: SupportsResponse) -> None:
         hass.services.async_register(DOMAIN, name, funktion, schema=schema, supports_response=antwort)
 
@@ -202,6 +248,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     anmelden(DIENST_CHECKLISTE, _checkliste, SCHEMA_CHECKLISTE, optional)
     anmelden(DIENST_PROBELAUF, _probelauf, SCHEMA_PROBE, SupportsResponse.ONLY)
     anmelden(DIENST_ZUSAMMENFUEHREN, _zusammenfuehren, SCHEMA_ZUSAMMEN, optional)
+    anmelden(DIENST_PRUEFEN, _pruefen, None, optional)
+    anmelden(DIENST_AUFRAEUMEN, _aufraeumen, SCHEMA_AUFRAEUMEN, optional)
     return True
 
 

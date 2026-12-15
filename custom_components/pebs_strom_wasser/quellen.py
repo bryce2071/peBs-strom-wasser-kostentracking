@@ -281,6 +281,22 @@ async def paperless_zusammenfuehren(hass: HomeAssistant, zugang: dict[str, Any],
     return {"ergebnisse": ergebnisse, "gesamt": gesamt}
 
 
+async def paperless_unbenutzt(hass: HomeAssistant, zugang: dict[str, Any], aktion: str, *,
+                              eintraege: list[dict[str, Any]] | None = None, art: str = "",
+                              sicherung: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Unbenutzte Tags und Dokumenttypen (ab 1.15.0): pruefen, loeschen (frisch geprüft, mit Sicherung) oder aus der
+    Sicherung wiederherstellen – nur auf Knopfdruck in der Karte Paperless-Ordnung."""
+    from . import aufraeumen  # noqa: PLC0415
+
+    anfrage = paperless_anfrage(hass, zugang)
+    try:
+        if aktion == "wiederherstellen":
+            return await aufraeumen.wiederherstellen(anfrage, art, sicherung or {})
+        return await aufraeumen.unbenutzt_loeschen(anfrage, eintraege or [], vorschau=aktion == "pruefen")
+    except aufraeumen.PaperlessFehler as err:
+        raise QuellenFehler(str(err)) from err
+
+
 # ---------------------------------------------------------------- Synology Drive über WebDAV
 
 def webdav_zugang(hass: HomeAssistant, wahl: str | None) -> dict[str, Any] | None:
