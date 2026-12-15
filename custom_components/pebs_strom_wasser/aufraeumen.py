@@ -669,7 +669,15 @@ async def unbenutzt_loeschen(anfrage: Anfrage, eintraege: list[dict[str, Any]], 
     weg = [x for x in erg["ergebnisse"] if x.get("geloescht")]
     bleibt = [x for x in erg["ergebnisse"] if not x.get("geloescht") and not x.get("loeschbar")]
     if vorschau:
-        erg["text"] = f"{len([x for x in erg['ergebnisse'] if x.get('loeschbar')])} lassen sich löschen."
+        n = len([x for x in erg["ergebnisse"] if x.get("loeschbar")])
+        gesamt = len(erg["ergebnisse"])
+        if gesamt == 1:
+            x = erg["ergebnisse"][0]
+            erg["text"] = (f"„{x['name']}“ lässt sich löschen." if n else
+                           f"„{x['name']}“ lässt sich nicht löschen: {x.get('grund') or 'unbekannt'}.")
+            erg["ok"] = bool(n)
+            return erg
+        erg["text"] = f"{n} von {gesamt} {'lässt' if n == 1 else 'lassen'} sich löschen."
     else:
         erg["text"] = ("Gelöscht: " + ", ".join("„" + str(x["name"]) + "“" for x in weg) + "." if weg
                        else "Nichts gelöscht.")

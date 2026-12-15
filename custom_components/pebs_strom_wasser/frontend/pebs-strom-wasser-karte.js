@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.15.0";
+const VERSION = "1.15.1";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -2134,7 +2134,7 @@ class PebsStromWasserKarte extends HTMLElement {
         "Paperless durchgezählt – je Jahr, Monat, Typ und Korrespondent – mit dem Ordnungsgrad.",
         "<b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> unter jedem Befund und unter den Vorschlägen.",
         "Befunde und Vorschläge: Zugangsdaten als Dokument, volle Posteingänge, unplausible Daten, Titel wie Dateinamen, mögliche Doppel, fehlende Typen, Korrespondenten oder Tags, fast gleiche Tags, Typen und Korrespondenten. Geändert wird in Paperless nur auf deinen Knopfdruck (Zusammenführen, Löschen, Aufträge an Claude).",
-        "<b>Neu in 1.15 – Claude erledigt es:</b> Befunde, die sich aufräumen lassen, haben einen Knopf <b>„Claude: …“</b> – Tags vergeben, Korrespondenten oder Dokumenttypen zuordnen, Titel vergeben, Datum prüfen, Posteingang ergänzen, Doppel prüfen. Er fragt kurz nach und gibt die Dokumente des Befunds als Auftrag an den peBs Assistenten (ab 1.39; je 20 Dokumente ein Teil). Mit Sofort-Start fängt Claude gleich an, sonst beim nächsten geplanten Lauf. Darunter siehst du den Stand („Claude arbeitet daran …“), dann Claudes Antwort und was eingetragen wurde (aufklappbar, jedes Dokument mit Link). Claude entscheidet nur, eintragen tut der Assistent – geprüft: nur Dokumente des Befunds, vorhandene Namen, Tags nur dazu, nichts überschreiben, Posteingangs- und Sondertags nie. <b>Vorschläge</b> (neue Tags oder Typen, Doppel löschen) setzt erst <b>„Übernehmen“</b> um, „Verwerfen“ lässt sie fallen. Doppel kommen in den Papierkorb von Paperless (30 Tage wiederherstellbar); Tags, Notizen und fehlende Angaben gehen vorher ans behaltene Dokument, Dokumente mit Archivnummer oder vom Assistenten geführte werden nie gelöscht. <b>„Rückgängig“</b> nimmt alles zurück, was seitdem niemand von Hand geändert hat, und holt gelöschte Doppel zurück.",
+        "<b>Neu in 1.15 – Claude erledigt es:</b> Befunde, die sich aufräumen lassen, haben einen Knopf <b>„Claude: …“</b> – Tags vergeben, Korrespondenten oder Dokumenttypen zuordnen, Titel vergeben, Datum prüfen, Posteingang ergänzen, Doppel prüfen. Er fragt kurz nach und gibt die Dokumente des Befunds als Auftrag an den peBs Assistenten (ab 1.39; je 20 Dokumente ein Teil). Mit Sofort-Start fängt Claude gleich an, sonst beim nächsten geplanten Lauf. Darunter siehst du den Stand („Claude arbeitet daran …“), dann Claudes Antwort und was eingetragen wurde (aufklappbar, jedes Dokument mit Link). Claude entscheidet nur, eintragen tut der Assistent – geprüft: nur Dokumente des Befunds, vorhandene Namen, Tags nur dazu, nichts überschreiben, Posteingangs- und Sondertags nie. <b>Vorschläge</b> (neue Tags oder Typen, Doppel löschen) setzt erst <b>„Übernehmen“</b> um, „Verwerfen“ lässt sie fallen. Doppel kommen in den Papierkorb von Paperless (30 Tage wiederherstellbar); Tags, Notizen und fehlende Angaben gehen vorher ans behaltene Dokument, Dokumente mit Archivnummer oder vom Assistenten geführte werden nie gelöscht. <b>„Rückgängig“</b> nimmt alles zurück, was seitdem niemand von Hand geändert hat, und holt gelöschte Doppel zurück. Ist ein Befund danach ganz erledigt, steht sein Auftrag weiter unten unter <b>„Von Claude erledigt“</b> – mit Ergebnis und „Rückgängig“, bis du ihn entfernst.",
         "<b>Neu in 1.15 – So lassen:</b> Schlägt Claude vor, Dokumente so zu lassen (z. B. eigene Fotos ohne Absender, „Doppel“, die keine sind), nimmt <b>„So lassen“</b> sie aus dem Befund – sie zählen dort nicht mehr. Unter „Bewusst so gelassen“ (unten) holt „Wieder zeigen“ sie zurück.",
         "<b>Neu in 1.15 – Nochmals prüfen:</b> Der Knopf über den Befunden (und unter jedem Auftrag) liest nur die Paperless-Übersicht neu – schneller als „Aktualisieren“ – und zählt die Befunde sofort neu. Nach jedem Auftrag an Claude passiert das von selbst.",
         "<b>Neu in 1.15 – unbenutzte Tags und Typen:</b> Jeder Eintrag hat <b>Löschen</b> und <b>Behalten</b>, dazu <b>Alle löschen</b>. Vor dem Löschen prüft die Integration frisch in Paperless: kein Dokument, kein Posteingangs-Tag, keine Unter-Tags, keine Ansicht, Mailregel oder kein Workflow nutzt ihn, der Zugang ist Administrator – erst dann kommt die Rückfrage. Was ein aktiver Workflow vergibt oder für einen offenen Vorschlag angelegt ist (z. B. „Grundsteuer“ und „Bescheid“, bis der erste Bescheid da ist), zählt gar nicht erst als unbenutzt. Gelöschte stehen unter „Zuletzt gelöscht“ mit „Wiederherstellen“ (Name, Farbe und Zuweisungsregel), behaltene unter „Bewusst behalten“.",
@@ -2979,7 +2979,7 @@ class PebsStromWasserKarte extends HTMLElement {
     teil += `<h3>Was sich aufräumen lässt</h3>${this._plLeiste(o)}${fertig.length ? `<div class="hinweis">${fertig.map((t) => esc(t)).join("<br>")}</div>` : ""}${meldungen.length ? `<div class="hinweis">${meldungen.map((t) => esc(t)).join("<br>")}</div>` : ""}${(o.befunde || []).map((b) => { const h = hinweise.get(b.id); return `<div class="befund${h && !h.offen ? " erledigt" : ""}" data-key="${esc(b.id)}"><div class="b-kopf">${this._schwere(b.schwere)}<b>${esc(b.titel)}</b><span class="chip">${b.anzahl}</span>${b.ausgenommen ? `<span class="klein">· ${b.ausgenommen} bewusst so gelassen</span>` : ""}</div><p>${esc(b.text)}</p>
         ${this._befundDoks(b)}
         ${(b.gruppen || []).length ? `<ul class="klein gruppen">${b.gruppen.map((g, i) => this._gruppe(b, g, i)).join("")}</ul>` : ""}
-        ${(b.eintraege || []).length ? this._plLeer(b) : (b.namen || []).length ? `<div class="klein">${b.namen.map(esc).join(", ")}</div>` : ""}${b.aktion ? this._plKnopf(b) : ""}${this._plPanel(b)}${h ? this._antwortText(h) : ""}${this._bereichWg(`ordnung:${b.titel}`, `Paperless aufräumen: ${b.titel}`, ".befund")}${h ? this._antwortKnoepfe(h) : ""}</div>`; }).join("") || `<div class="leer klein">Alles ordentlich.</div>`}${this._plVerwaltet(o)}
+        ${(b.eintraege || []).length ? this._plLeer(b) : (b.namen || []).length ? `<div class="klein">${b.namen.map(esc).join(", ")}</div>` : ""}${b.aktion ? this._plKnopf(b) : ""}${this._plPanel(b)}${h ? this._antwortText(h) : ""}${this._bereichWg(`ordnung:${b.titel}`, `Paperless aufräumen: ${b.titel}`, ".befund")}${h ? this._antwortKnoepfe(h) : ""}</div>`; }).join("") || `<div class="leer klein">Alles ordentlich.</div>`}${this._plErledigt(o)}${this._plVerwaltet(o)}
       <h3>Vorschläge</h3><ul class="tipps">${(o.vorschlaege || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
       ${(o.vorschlaege || []).length ? PebsWeitergeben.knoepfe(this, { id: "ordnung:vorschlaege", titel: "Paperless aufräumen: Vorschläge", text: o.vorschlaege.map((t) => `• ${t}`).join("\n"), quelle: HERKUNFT, tags: ["Ordnung"] }) : ""}`;
     return teil;
@@ -3088,6 +3088,22 @@ class PebsStromWasserKarte extends HTMLElement {
     if (offen && this.isConnected !== false) this._plUhr = setTimeout(() => this._plFragenLaden(), 15000);
   }
 
+  _plFinden(id) {
+    for (const f of this._plListe || []) for (const x of f.auftraege || []) if (x.id === id) return x;
+    return null;
+  }
+
+  // Aufträge zu Befunden, die es nicht mehr gibt (z. B. alle Dokumente haben jetzt Tags): Ergebnis und Rückgängig
+  _plErledigt(o) {
+    const da = new Set((o.befunde || []).map((b) => `pl-${b.id}`));
+    const liste = (this._plListe || []).filter((f) => !da.has(f.schluessel) && (f.auftraege || []).some((x) => x.paperless));
+    if (!liste.length) return "";
+    return `<h3>Von Claude erledigt</h3>${liste.map((f) => {
+      const b = { id: String(f.schluessel).slice(3), titel: "", dokumente: [] };
+      return `<div class="befund pl-fertig" data-key="${esc(f.schluessel)}"><div class="b-kopf"><ha-icon icon="mdi:check-circle-outline"></ha-icon><b>${esc(BEFUND_NAMEN[b.id] || String(f.titel || "").replace(/^Paperless aufräumen: /, ""))}</b><span class="klein">· Befund erledigt</span></div>${this._plPanel(b)}</div>`;
+    }).join("")}`;
+  }
+
   _plAuftraege(b) {
     const f = (this._plListe || []).find((x) => x.schluessel === `pl-${b.id}`);
     return f ? (f.auftraege || []).filter((x) => x.paperless).slice().reverse() : [];
@@ -3102,12 +3118,13 @@ class PebsStromWasserKarte extends HTMLElement {
     if (!this._plDa) return `<div class="klein pl-hinweis">Aufräumen durch Claude braucht peBs Assistent ab 1.39.</div>`;
     const offen = this._plAuftraege(b).some((x) => PL_OFFEN.includes(x.status));
     const n = b.aktion.was === "doppel" ? (b.doppel_gruppen || []).length : (b.dokumente || []).length;
+    if (!PL_FRAGE[b.aktion.was]) return "";
     return `<div class="pl-aktion"><button class="knopf" data-aktion="pl-claude" data-befund="${esc(b.id)}"${offen || !n ? " disabled" : ""} title="${esc(offen ? "Claude ist schon beauftragt" : PL_FRAGE[b.aktion.was](n))}"><ha-icon icon="mdi:robot-outline"></ha-icon><span>Claude: ${esc(b.aktion.knopf)}</span></button>${offen ? `<span class="klein">Claude ist beauftragt …</span>` : ""}</div>`;
   }
 
   async _plStarten(el) {
     const b = (this._d.ordnung?.befunde || []).find((x) => x.id === el.dataset.befund);
-    if (!b || !b.aktion) return undefined;
+    if (!b || !b.aktion || !PL_FRAGE[b.aktion.was]) return undefined;
     const doppel = b.aktion.was === "doppel";
     const ids = (b.dokumente || []).map((d) => d.id);
     const n = doppel ? (b.doppel_gruppen || []).length : ids.length;
@@ -3156,7 +3173,8 @@ class PebsStromWasserKarte extends HTMLElement {
   _plDok(id, titel = "", link = "") {
     const d = this._plTitel(id);
     const t = titel || d?.titel || `#${id}`;
-    const url = link || d?.url;
+    const basis = this._d?.ordnung?.url;
+    const url = link || d?.url || (basis ? `${basis}/documents/${Number(id)}/details` : "");
     return url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(t)}</a>` : esc(t);
   }
 
@@ -3236,12 +3254,12 @@ class PebsStromWasserKarte extends HTMLElement {
   async _plAuftrag(el) {
     const art = el.dataset.pl;
     const auftrag = el.dataset.auftrag;
-    const b = (this._d.ordnung?.befunde || []).find((x) => x.id === el.dataset.befund);
-    const x = b ? this._plAuftraege(b).find((y) => y.id === auftrag) : null;
+    const x = this._plFinden(auftrag);
     if (art === "uebernehmen") {
       const vs = (x?.paperless_plan?.vorschlaege || []);
       const nr = el.dataset.nr;
       const gewaehlt = nr === "alle" ? vs.filter((v) => !v.erledigt && !v.verworfen) : [vs[Number(nr)]].filter(Boolean);
+      if (!gewaehlt.length) return undefined;
       const loeschen = gewaehlt.filter((v) => v.art === "doppel").reduce((n, v) => n + (v.loeschen || []).length, 0);
       const neu = gewaehlt.filter((v) => v.art !== "doppel").map((v) => `„${v.name}“`);
       const frage = [neu.length ? `${neu.join(", ")} in Paperless anlegen und zuordnen.` : "", loeschen ? `${loeschen} Kopie${loeschen === 1 ? "" : "n"} in den Papierkorb von Paperless legen (30 Tage wiederherstellbar) – vorher gehen Tags, Notizen und fehlende Angaben ans behaltene Dokument.` : ""].filter(Boolean).join("\n");
@@ -3455,6 +3473,7 @@ class PebsStromWasserKarte extends HTMLElement {
       .gruen { color: ${STATUS_FARBE.gut}; }
       ul.pl-leer { list-style: none; padding: 0; margin: 6px 0; } ul.pl-leer li { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 3px 0; border-bottom: 1px dashed var(--rand); }
       .pl-verwaltet { margin: 8px 0; }
+      .befund.pl-fertig .b-kopf > ha-icon { color: ${STATUS_FARBE.gut}; --mdc-icon-size: 20px; }
       .befund.erledigt { opacity: .65; }
       ul.gruppen li { margin: 4px 0 8px; } .zusammen { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
       .zusammen select { max-width: 100%; } .zusammen .knopf[disabled] { opacity: .6; cursor: progress; }
