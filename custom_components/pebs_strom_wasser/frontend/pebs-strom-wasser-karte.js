@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.16.0";
+const VERSION = "1.17.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -20,11 +20,12 @@ const PL_FRAGE = {
   doppel: (n) => `Claude vergleicht ${n} Gruppe${n === 1 ? "" : "n"} möglicher Doppel am Inhalt und schlägt vor, welches Dokument bleibt. Gelöscht wird erst, wenn du hier „Übernehmen“ drückst.`,
 };
 const PL_OFFEN = ["geplant", "faellig", "laeuft"];
-// Von Hand zuordnen (ab 1.16.0): Befund-Aktion → was die Karte selbst zuordnen lässt (pebs_assistent.paperless_auftrag
-// mit aktion zuordnen, ab peBs Assistent 1.44.0). feld = Feld im Dienst, namen = Liste aus pebs_assistent.paperless_liste
-// (namen: true). Für Dokumenttypen ginge es genauso (der Assistent kann es schon) – hier bisher nur Korrespondenten.
+// Von Hand zuordnen (ab 1.16.0, Dokumenttypen ab 1.17.0): Befund-Aktion → was die Karte selbst zuordnen lässt
+// (pebs_assistent.paperless_auftrag mit aktion zuordnen, ab peBs Assistent 1.44.0). feld = Feld im Dienst, namen = Liste
+// aus pebs_assistent.paperless_liste (namen: true); akk/dem für die Texte („einen …“, „… zuordnen“).
 const PL_HAND = {
   korrespondent: { wort: "Korrespondent", akk: "Korrespondenten", dem: "dem Korrespondenten", mehrzahl: "Korrespondenten", feld: "korrespondent", namen: "korrespondenten", icon: "mdi:account-arrow-right-outline" },
+  dokumenttyp: { wort: "Dokumenttyp", akk: "Dokumenttyp", dem: "dem Dokumenttyp", mehrzahl: "Dokumenttypen", feld: "dokumenttyp", namen: "dokumenttypen", icon: "mdi:file-document-edit-outline" },
 };
 // Namen vergleichen wie der Assistent (logik._norm) – und für die Suche zusätzlich ohne Umlaute
 const plNorm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9äöüß]+/g, " ").trim();
@@ -2169,6 +2170,7 @@ class PebsStromWasserKarte extends HTMLElement {
         "Paperless durchgezählt – je Jahr, Monat, Typ und Korrespondent – mit dem Ordnungsgrad.",
         "<b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b> unter jedem Befund und unter den Vorschlägen.",
         "Befunde und Vorschläge: Zugangsdaten als Dokument, volle Posteingänge, unplausible Daten, Titel wie Dateinamen, mögliche Doppel, fehlende Typen, Korrespondenten oder Tags, fast gleiche Tags, Typen und Korrespondenten. Geändert wird in Paperless nur auf deinen Knopfdruck (Zusammenführen, Löschen, Zuordnen, Aufträge an Claude).",
+        "<b>Neu in 1.17 – auch für Dokumenttypen:</b> „Von Hand zuordnen“ gibt es jetzt genauso unter <b>„Ohne Dokumenttyp“</b> – mit allen Dokumenttypen aus Paperless zum Suchen; ein neuer bekommt die Zuweisung „Automatisch“, nichts wird überschrieben, „Rückgängig“ steht beim Befund. Der Befund erscheint nur, wenn es Dokumente ohne Typ gibt.",
         "<b>Neu in 1.16 – Von Hand zuordnen:</b> Unter „Ohne Korrespondent“ steht neben „Claude: Korrespondenten zuordnen“ der Knopf <b>„Von Hand zuordnen“</b>. Er zeigt alle Dokumente des Befunds mit Häkchen: <b>1.</b> einzeln antippen oder <b>„Alle markieren“</b> – tippst du oben etwas ins Filterfeld (z. B. einen Herstellernamen), stehen nur passende Titel da, und „Alle markieren“ nimmt alle angezeigten. Wo Claude zum „So lassen“ geraten hat, steht es klein darunter; ↗ öffnet das Dokument in Paperless. <b>2.</b> Im Suchfeld darunter tippen: Es sucht unter <b>allen Korrespondenten in Paperless</b> (mit Zahl ihrer Dokumente, auch Teile eines Namens) – antippen wählt ihn, ein genau getippter Name ist gleich gewählt. Gibt es ihn noch nicht, legt <b>„… neu anlegen“</b> ihn an (Zuweisung „Automatisch“, wie in Paperless; ist er anders geschrieben schon da, wird der vorhandene genommen). „Ändern“ wählt neu. <b>3.</b> <b>„Zuordnen“</b> fragt kurz nach und lässt den peBs Assistenten eintragen (ab 1.44) – wie bei Claude wird nichts überschrieben. Die zugeordneten Dokumente bekommen ein ✓ und verschwinden gleich aus dem Befund; das Ergebnis steht als <b>„Von Hand: …“</b> beim Befund, mit <b>„Rückgängig“</b> (ein neu angelegter Korrespondent bleibt dabei in Paperless). „Auswahl schließen“ klappt alles wieder zu; Markierungen, Filter und Suche bleiben bis dahin stehen, auch wenn sich die Karte zwischendurch aktualisiert. Bewusst so gelassene Dokumente stehen nicht in der Liste – „Wieder zeigen“ (unten) holt sie zurück.",
         "<b>Neu in 1.15 – Claude erledigt es:</b> Befunde, die sich aufräumen lassen, haben einen Knopf <b>„Claude: …“</b> – Tags vergeben, Korrespondenten oder Dokumenttypen zuordnen, Titel vergeben, Datum prüfen, Posteingang ergänzen, Doppel prüfen. Er fragt kurz nach und gibt die Dokumente des Befunds als Auftrag an den peBs Assistenten (ab 1.39; je 20 Dokumente ein Teil). Mit Sofort-Start fängt Claude gleich an, sonst beim nächsten geplanten Lauf. Darunter siehst du den Stand („Claude arbeitet daran …“), dann Claudes Antwort und was eingetragen wurde (aufklappbar, jedes Dokument mit Link). Claude entscheidet nur, eintragen tut der Assistent – geprüft: nur Dokumente des Befunds, vorhandene Namen, Tags nur dazu, nichts überschreiben, Posteingangs- und Sondertags nie. <b>Vorschläge</b> (neue Tags oder Typen, Doppel löschen) setzt erst <b>„Übernehmen“</b> um, „Verwerfen“ lässt sie fallen. Doppel kommen in den Papierkorb von Paperless (30 Tage wiederherstellbar); Tags, Notizen und fehlende Angaben gehen vorher ans behaltene Dokument, Dokumente mit Archivnummer oder vom Assistenten geführte werden nie gelöscht. <b>„Rückgängig“</b> nimmt alles zurück, was seitdem niemand von Hand geändert hat, und holt gelöschte Doppel zurück. Ist ein Befund danach ganz erledigt, steht sein Auftrag weiter unten unter <b>„Von Claude erledigt“</b> – mit Ergebnis und „Rückgängig“, bis du ihn entfernst.",
         "<b>Neu in 1.15 – So lassen:</b> Schlägt Claude vor, Dokumente so zu lassen (z. B. eigene Fotos ohne Absender, „Doppel“, die keine sind), nimmt <b>„So lassen“</b> sie aus dem Befund – sie zählen dort nicht mehr. Unter „Bewusst so gelassen“ (unten) holt „Wieder zeigen“ sie zurück.",

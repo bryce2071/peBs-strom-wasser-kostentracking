@@ -66,12 +66,14 @@
   „So lassen“ (`ordnung_ausnahmen` je Befund) und „Behalten“ (`ordnung_behalten`) gehen in `ordnung.analysieren`
   ein; Tags/Typen, die ein aktiver Workflow vergibt oder die für einen offenen Vorschlag angelegt sind
   (`ordnung._vorbereitet`), zählen nicht als unbenutzt.
-- Von Hand zuordnen ab 1.16.0 (nur Karte, `PL_HAND` – bisher nur für Befunde mit `aktion.was` korrespondent): Knopf
+- Von Hand zuordnen ab 1.16.0 (nur Karte, `PL_HAND` – für Befunde mit `aktion.was` korrespondent, ab 1.17.0 auch
+  dokumenttyp; Texte aus `PL_HAND` wort/akk/dem/mehrzahl): Knopf
   „Von Hand zuordnen“ neben „Claude: …“ klappt `_plHandPanel` auf (Häkchen je Dokument aus `dokumente`, „Alle
   markieren“ = alle angezeigten, Filter nach Titel; „Claude: so lassen“ aus `paperless_plan.so_lassen`). Namen aller
-  Korrespondenten: `pebs_assistent.paperless_liste` mit `namen: true` (`_plNamenLaden`, 10 Minuten gemerkt).
-  „Zuordnen“ ruft `pebs_assistent.paperless_auftrag` mit `aktion: zuordnen`, `was`, `dokumente`, `korrespondent`
-  („#Kennung“ aus der Liste oder Name), `anlegen`, herkunft/schluessel `pl-<Befund>` wie bei Claude (ab Assistent
+  Korrespondenten bzw. Dokumenttypen: `pebs_assistent.paperless_liste` mit `namen: true` (`_plNamenLaden`, 10 Minuten
+  gemerkt).
+  „Zuordnen“ ruft `pebs_assistent.paperless_auftrag` mit `aktion: zuordnen`, `was`, `dokumente`, `korrespondent` bzw.
+  `dokumenttyp` (`PL_HAND[…].feld`; „#Kennung“ aus der Liste oder Name), `anlegen`, herkunft/schluessel `pl-<Befund>` wie bei Claude (ab Assistent
   1.44.0; die Karte prüft die Option `zuordnen` in den Dienstfeldern). Das Ergebnis kommt als Auftrag mit `hand: true`
   über `pebs_assistent/fragen` (Rückgängig wie bei Claude), danach `paperless_pruefen`. Zustand je Befund in
   `this._plHand` (offen, wahl, filter, suche, wert, fertig); Häkchen, Tippen und Treffer ändern nur ihren Teil

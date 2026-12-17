@@ -69,7 +69,7 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
   passende Titel. Dazu ein Suchfeld über alle Korrespondenten in Paperless (`pebs_assistent.paperless_liste` mit
   `namen`) mit „… neu anlegen“ (Zuweisung „Automatisch“). „Zuordnen“ lässt den Assistenten eintragen
   (`pebs_assistent.paperless_auftrag` mit `aktion: zuordnen`) – nichts wird überschrieben, das Ergebnis steht als
-  „Von Hand: …“ beim Befund, mit „Rückgängig“.
+  „Von Hand: …“ beim Befund, mit „Rückgängig“. Ab 1.17.0 genauso unter „Ohne Dokumenttyp“ (mit allen Dokumenttypen).
 - **Hinweise und Fristen:** jeder Hinweis mit Quelle und lässt sich als erledigt, ignoriert oder mit Notiz
   beantworten; alle Fristen auch im Kalender `calendar.pebs_strom_wasser_fristen`. Die Haus-Karte zeigt und zählt nur
   Hinweise zu Strom, Heizung & PV, Wasser, Grundsteuer und Abgaben – die zu Erbe & Vorsorge und Paperless stehen in
