@@ -64,6 +64,12 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
   die Befunde sofort neu (nach jedem Auftrag von selbst). **Unbenutzte Tags und Typen** lassen sich einzeln oder alle
   löschen (vorher frisch geprüft: kein Dokument, keine Ansicht, Mailregel oder kein Workflow; mit Wiederherstellen)
   oder bewusst behalten; was ein aktiver Workflow vergibt oder für einen offenen Vorschlag angelegt ist, zählt nicht.
+  **Von Hand zuordnen** (ab 1.16.0, braucht peBs Assistent ab 1.44.0): Unter „Ohne Korrespondent“ klappt der Knopf
+  „Von Hand zuordnen“ alle Dokumente des Befunds mit Häkchen auf – einzeln, „Alle markieren“ oder mit Filter nur
+  passende Titel. Dazu ein Suchfeld über alle Korrespondenten in Paperless (`pebs_assistent.paperless_liste` mit
+  `namen`) mit „… neu anlegen“ (Zuweisung „Automatisch“). „Zuordnen“ lässt den Assistenten eintragen
+  (`pebs_assistent.paperless_auftrag` mit `aktion: zuordnen`) – nichts wird überschrieben, das Ergebnis steht als
+  „Von Hand: …“ beim Befund, mit „Rückgängig“.
 - **Hinweise und Fristen:** jeder Hinweis mit Quelle und lässt sich als erledigt, ignoriert oder mit Notiz
   beantworten; alle Fristen auch im Kalender `calendar.pebs_strom_wasser_fristen`. Die Haus-Karte zeigt und zählt nur
   Hinweise zu Strom, Heizung & PV, Wasser, Grundsteuer und Abgaben – die zu Erbe & Vorsorge und Paperless stehen in

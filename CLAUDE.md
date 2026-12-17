@@ -30,7 +30,8 @@
   (`aufraeumen.unbenutzt_pruefen`/`unbenutzt_loeschen`/`wiederherstellen` über `quellen.paperless_unbenutzt`, Dienst
   `paperless_aufraeumen`, nur Administratoren) – vor dem Löschen frisch prüfen (kein Dokument, kein Posteingangs-Tag,
   keine Unter-Tags, keine Ansicht, Mailregel oder kein Workflow), Sicherung in `ordnung_geloescht`. Tags, Typen und
-  Korrespondenten einzelner Dokumente setzt weiterhin nur peBs Assistent (Aufträge an Claude, siehe unten).
+  Korrespondenten einzelner Dokumente setzt weiterhin nur peBs Assistent (Aufträge an Claude und ab 1.16.0 „Von Hand
+  zuordnen“ in der Karte, siehe unten).
   Weitere Schreibzugriffe nur nach Rücksprache. Vorsorgedokumente nur an Titel und Überschrift erkennen, nie den Inhalt auswerten oder anzeigen.
 
 ## Aufbau
@@ -65,3 +66,14 @@
   „So lassen“ (`ordnung_ausnahmen` je Befund) und „Behalten“ (`ordnung_behalten`) gehen in `ordnung.analysieren`
   ein; Tags/Typen, die ein aktiver Workflow vergibt oder die für einen offenen Vorschlag angelegt sind
   (`ordnung._vorbereitet`), zählen nicht als unbenutzt.
+- Von Hand zuordnen ab 1.16.0 (nur Karte, `PL_HAND` – bisher nur für Befunde mit `aktion.was` korrespondent): Knopf
+  „Von Hand zuordnen“ neben „Claude: …“ klappt `_plHandPanel` auf (Häkchen je Dokument aus `dokumente`, „Alle
+  markieren“ = alle angezeigten, Filter nach Titel; „Claude: so lassen“ aus `paperless_plan.so_lassen`). Namen aller
+  Korrespondenten: `pebs_assistent.paperless_liste` mit `namen: true` (`_plNamenLaden`, 10 Minuten gemerkt).
+  „Zuordnen“ ruft `pebs_assistent.paperless_auftrag` mit `aktion: zuordnen`, `was`, `dokumente`, `korrespondent`
+  („#Kennung“ aus der Liste oder Name), `anlegen`, herkunft/schluessel `pl-<Befund>` wie bei Claude (ab Assistent
+  1.44.0; die Karte prüft die Option `zuordnen` in den Dienstfeldern). Das Ergebnis kommt als Auftrag mit `hand: true`
+  über `pebs_assistent/fragen` (Rückgängig wie bei Claude), danach `paperless_pruefen`. Zustand je Befund in
+  `this._plHand` (offen, wahl, filter, suche, wert, fertig); Häkchen, Tippen und Treffer ändern nur ihren Teil
+  (`_plHandAuffrischen`), während des Tippens in diesen Feldern wartet `_render` bis zum Verlassen (`_plHandTippt`).
+  Ändern sich Dienst, Felder oder Antwort im Assistenten (`aufraeumen._zuordnen`), hier mitziehen.
