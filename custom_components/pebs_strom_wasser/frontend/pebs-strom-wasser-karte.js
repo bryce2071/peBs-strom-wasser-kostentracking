@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.19.0";
+const VERSION = "1.20.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -2301,6 +2301,230 @@ PebsWeitergeben.STIL = `.pebs-wg { display:flex; flex-wrap:wrap; align-items:cen
   @media print { .pebs-wg { display:none !important; } }`;
 // ------------------------------------------------------------------ Ende „Weitergeben“
 
+// ------------------------------------------------------------------ Verbund (gleich in allen peBs-Karten)
+// peBs-Verbund: Unter jedem Eintrag (Meldung, Hinweis, Aufgabe, Frage …) steht eingeklappt eine Kurzzeile „Dazu in
+// anderen Integrationen: …“ – was die Zentrale im peBs Assistenten (Dienst zusammenhang, ab Assistent 1.69.0) zu
+// diesem Eintrag in den anderen peBs-Integrationen findet: dieselbe Sache dort (mit Stand), Buchungen, Bestellungen,
+// Dokumente, Mails, Claude-Fragen und Aufgaben. Antippen klappt alles auf, „Öffnen“ springt zum Eintrag. Wurde
+// dieselbe Sache woanders erledigt, steht darunter „Erledigt in … am …“. Ohne die Zentrale fehlt die Zeile; findet
+// sie nichts, auch.
+// Karte: PebsVerbund.html(karte, { herkunft, id, schluessel, bezuege }) gibt die Zeile als HTML zurück – herkunft =
+// Domain der Integration, id = Kennung des Eintrags dort, schluessel = Schlüssel aus „Weitergeben“
+// (PebsWeitergeben.schluessel, daran hängen Claude-Fragen und Aufgaben), bezuege = Liste „art:wert“ (buchung:…,
+// vertrag:…, bestellnr:…, vertragsnr:…, paperless:…, mail:…; Beschreibung in docs/verbund.md im Repo
+// peBs-Assistent). Die Kurzzeilen aller gezeigten Einträge holt der Baustein gesammelt mit einem Aufruf kurz nach
+// dem Zeichnen (gemerkt PebsVerbund.MERKEN_MS), das Aufgeklappte beim Antippen. Er zeichnet nur seine eigene Zeile
+// neu – die Karte muss dafür nichts tun. Klicks fängt er an this.shadowRoot ab (Erfassungsphase).
+class PebsVerbund {
+  static html(karte, e) {
+    if (!karte || !e || !e.herkunft || !e.id || !PebsVerbund.da(karte)) return "";
+    const k = PebsVerbund.schluessel(e);
+    PebsVerbund.eintraege.set(k, {
+      herkunft: String(e.herkunft), id: String(e.id), schluessel: e.schluessel ? String(e.schluessel) : "",
+      bezuege: (Array.isArray(e.bezuege) ? e.bezuege : []).map(String).slice(0, 80),
+    });
+    PebsVerbund.binden(karte);
+    PebsVerbund.planen(karte, k);
+    return `<div class="pebs-vb" data-pebs-vb="${k}">${PebsVerbund.zeile(k)}</div>`;
+  }
+
+  static da(karte) {
+    const s = karte && karte._hass && karte._hass.services;
+    return !!(s && s.pebs_assistent && s.pebs_assistent.zusammenhang);
+  }
+
+  static schluessel(e) {
+    const s = `${e.herkunft}|${e.id}`;
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i += 1) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return `v${h.toString(36)}`;
+  }
+
+  // Kurzzeile (zugeklappt) bzw. alles (aufgeklappt)
+  static zeile(k) {
+    const esc = PebsVerbund.esc;
+    const r = PebsVerbund.cache.get(k);
+    if (!r || !r.daten) return "";
+    const d = r.daten;
+    const erledigt = d.erledigt && d.erledigt.text
+      ? `<div class="pebs-vb-erledigt"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span>${esc(d.erledigt.text)}</span></div>` : "";
+    if (!d.anzahl) return erledigt;
+    const auf = PebsVerbund.offen.has(k);
+    const kopf = `<div class="pebs-vb-kopf" data-pebs-vb-auf="${k}" role="button" tabindex="0" title="${auf ? "Zuklappen" : "Alles zeigen, was die anderen peBs-Integrationen dazu wissen"}">`
+      + `<ha-icon icon="mdi:link-variant"></ha-icon><span><b>Dazu in anderen Integrationen:</b> ${esc(d.kurz || `${d.anzahl} Treffer`)}</span>`
+      + `<ha-icon class="pebs-vb-pfeil" icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></div>`;
+    return kopf + erledigt + (auf ? `<div class="pebs-vb-inhalt">${PebsVerbund.voll(k)}</div>` : "");
+  }
+
+  static voll(k) {
+    const esc = PebsVerbund.esc;
+    const r = PebsVerbund.cache.get(k);
+    const v = r && r.voll;
+    if (!v) return `<div class="pebs-vb-klein">${r && r.vollFehler ? esc(r.vollFehler) : "Wird geladen …"}</div>`;
+    const gruppen = v.gruppen || [];
+    if (!gruppen.length) return `<div class="pebs-vb-klein">Nichts mehr gefunden.</div>`;
+    return gruppen.map((g) => `<div class="pebs-vb-gruppe"><div class="pebs-vb-gname">${g.icon ? `<ha-icon icon="${esc(g.icon)}"></ha-icon>` : ""}${esc(g.name || g.domain || "")}</div>`
+      + (g.treffer || []).map((t) => {
+        const stand = t.status_text ? `<span class="pebs-vb-stand${t.status && t.status !== "offen" ? " zu" : ""}">${esc(t.status_text)}</span>` : "";
+        const link = t.link && t.link.pfad ? `<a href="#" data-pebs-vb-link="${esc(t.link.pfad)}" title="Dort öffnen">Öffnen</a>` : "";
+        return `<div class="pebs-vb-treffer"><div class="pebs-vb-titel">${esc(t.titel || "")}${stand}${link}</div>${t.text ? `<div class="pebs-vb-text">${esc(t.text)}</div>` : ""}</div>`;
+      }).join("") + "</div>").join("");
+  }
+
+  // Kurzzeilen gesammelt holen: alle Einträge der Karte ohne frische Antwort mit einem Aufruf
+  static planen(karte, k) {
+    const r = PebsVerbund.cache.get(k);
+    if (r && (r.laedt || Date.now() - r.zeit < PebsVerbund.MERKEN_MS)) return;
+    PebsVerbund.wartend.add(k);
+    PebsVerbund.karteZuletzt = karte;
+    clearTimeout(PebsVerbund.uhr);
+    PebsVerbund.uhr = setTimeout(() => PebsVerbund.laden(), 80);
+  }
+
+  static async laden() {
+    const karte = PebsVerbund.karteZuletzt;
+    const hass = karte && karte._hass;
+    const keys = [...PebsVerbund.wartend].slice(0, 120);
+    PebsVerbund.wartend.clear();
+    if (!hass || typeof hass.callWS !== "function" || !keys.length) return;
+    const liste = keys.map((k) => ({ ref: k, ...PebsVerbund.eintraege.get(k) })).filter((e) => e.herkunft);
+    keys.forEach((k) => PebsVerbund.cache.set(k, { ...(PebsVerbund.cache.get(k) || {}), laedt: true, zeit: Date.now() }));
+    let antwort = null;
+    try {
+      const w = await hass.callWS({ type: "call_service", domain: "pebs_assistent", service: "zusammenhang", service_data: { eintraege: liste }, return_response: true });
+      antwort = (w && w.response && w.response.eintraege) || {};
+    } catch (x) {
+      antwort = {};
+    }
+    keys.forEach((k) => {
+      const alt = PebsVerbund.cache.get(k) || {};
+      PebsVerbund.cache.set(k, { ...alt, laedt: false, zeit: Date.now(), daten: antwort[k] || { anzahl: 0 }, voll: alt.voll && antwort[k] ? alt.voll : null });
+      PebsVerbund.zeichnen(k);
+    });
+  }
+
+  static async vollLaden(karte, k) {
+    const hass = karte && karte._hass;
+    const e = PebsVerbund.eintraege.get(k);
+    if (!hass || !e) return;
+    try {
+      const w = await hass.callWS({ type: "call_service", domain: "pebs_assistent", service: "zusammenhang", service_data: { eintraege: [{ ref: k, ...e }], voll: true }, return_response: true });
+      const d = w && w.response && w.response.eintraege && w.response.eintraege[k];
+      const alt = PebsVerbund.cache.get(k) || {};
+      PebsVerbund.cache.set(k, { ...alt, daten: d || alt.daten, voll: d || { gruppen: [] }, vollFehler: "", zeit: Date.now() });
+    } catch (x) {
+      const alt = PebsVerbund.cache.get(k) || {};
+      PebsVerbund.cache.set(k, { ...alt, vollFehler: `Nicht geladen: ${x.message || x}` });
+    }
+    PebsVerbund.zeichnen(k);
+  }
+
+  // nur die eigene Zeile neu zeichnen – in allen Karten, die sie zeigen
+  static zeichnen(k) {
+    for (const karte of PebsVerbund.karten) {
+      const w = karte.shadowRoot;
+      if (!w || typeof w.querySelectorAll !== "function") continue;
+      w.querySelectorAll(`[data-pebs-vb="${k}"]`).forEach((el) => { el.innerHTML = PebsVerbund.zeile(k); });
+    }
+  }
+
+  static binden(karte) {
+    PebsVerbund.karten.add(karte);
+    const w = karte.shadowRoot;
+    if (!w || typeof w.addEventListener !== "function") return;
+    if (!w.__pebsVbBlatt) {
+      try {
+        w.__pebsVbBlatt = new CSSStyleSheet();
+        w.__pebsVbBlatt.replaceSync(PebsVerbund.STIL);
+      } catch (x) {
+        w.__pebsVbBlatt = "ohne";
+      }
+    }
+    if (w.__pebsVbBlatt !== "ohne" && Array.isArray(w.adoptedStyleSheets) && !w.adoptedStyleSheets.includes(w.__pebsVbBlatt)) {
+      try {
+        w.adoptedStyleSheets = [...w.adoptedStyleSheets, w.__pebsVbBlatt];
+      } catch (x) {
+        /* ohne eigenen Stil */
+      }
+    }
+    if (w.__pebsVbAn) return;
+    w.__pebsVbAn = true;
+    const handeln = (ev) => {
+      const t = ev.target && ev.target.closest ? ev.target : null;
+      if (!t) return;
+      const link = t.closest("[data-pebs-vb-link]");
+      const auf = link ? null : t.closest("[data-pebs-vb-auf]");
+      if (!link && !auf) return;
+      if (ev.type === "keydown" && ev.key !== "Enter" && ev.key !== " ") return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (link) {
+        PebsVerbund.navigieren(link.dataset.pebsVbLink);
+        return;
+      }
+      const k = auf.dataset.pebsVbAuf;
+      if (PebsVerbund.offen.has(k)) PebsVerbund.offen.delete(k);
+      else {
+        PebsVerbund.offen.add(k);
+        const r = PebsVerbund.cache.get(k);
+        if (!r || !r.voll) PebsVerbund.vollLaden(karte, k);
+      }
+      PebsVerbund.zeichnen(k);
+    };
+    w.addEventListener("click", handeln, true);
+    w.addEventListener("keydown", handeln, true);
+  }
+
+  static navigieren(pfad) {
+    if (!pfad) return;
+    window.history.pushState(null, "", pfad);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+  }
+
+  // nach einer eigenen Antwort (Erledigt, Ignorieren …): Kurzzeilen neu holen
+  static vergessen() {
+    PebsVerbund.cache.clear();
+  }
+
+  static esc(s) {
+    return String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+}
+PebsVerbund.MERKEN_MS = 120000;
+PebsVerbund.eintraege = new Map(); // Schlüssel → { herkunft, id, schluessel, bezuege }
+PebsVerbund.cache = new Map(); // Schlüssel → { zeit, laedt, daten, voll, vollFehler }
+PebsVerbund.offen = new Set();
+PebsVerbund.wartend = new Set();
+PebsVerbund.karten = new Set();
+PebsVerbund.karteZuletzt = null;
+PebsVerbund.uhr = null;
+PebsVerbund.STIL = `.pebs-vb { margin:6px 0 0; font-size:.85rem; line-height:1.35; }
+  .pebs-vb:empty { display:none; }
+  .pebs-vb .pebs-vb-kopf { display:flex; align-items:flex-start; gap:6px; padding:5px 8px; border-radius:8px; cursor:pointer;
+    border:1px dashed var(--divider-color, #ddd); color:var(--secondary-text-color, #727272); -webkit-user-select:none; user-select:none; }
+  .pebs-vb .pebs-vb-kopf:hover { background:rgba(var(--rgb-primary-color, 3, 169, 244), .06); }
+  .pebs-vb .pebs-vb-kopf:focus-visible { outline:2px solid var(--primary-color, #03a9f4); outline-offset:1px; }
+  .pebs-vb .pebs-vb-kopf b { color:var(--primary-text-color, #212121); font-weight:600; }
+  .pebs-vb .pebs-vb-kopf > span { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .pebs-vb ha-icon { --mdc-icon-size:16px; width:16px; height:16px; display:inline-flex; flex:none; margin:1px 0 0; }
+  .pebs-vb .pebs-vb-kopf > ha-icon:first-child { color:var(--primary-color, #03a9f4); }
+  .pebs-vb .pebs-vb-erledigt { display:flex; align-items:center; gap:6px; margin:4px 2px 0; color:var(--success-color, #43a047); font-size:.82rem; }
+  .pebs-vb .pebs-vb-inhalt { margin:4px 0 0 10px; padding-left:10px; border-left:2px solid var(--divider-color, #ddd); display:flex; flex-direction:column; gap:8px; }
+  .pebs-vb .pebs-vb-gname { display:flex; align-items:center; gap:5px; font-weight:600; font-size:.8rem; color:var(--secondary-text-color, #727272);
+    text-transform:none; margin-bottom:2px; }
+  .pebs-vb .pebs-vb-treffer { padding:3px 0; }
+  .pebs-vb .pebs-vb-titel { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px; color:var(--primary-text-color, #212121); overflow-wrap:anywhere; }
+  .pebs-vb .pebs-vb-titel a { color:var(--primary-color, #03a9f4); text-decoration:none; font-size:.8rem; cursor:pointer; }
+  .pebs-vb .pebs-vb-text { font-size:.8rem; color:var(--secondary-text-color, #727272); white-space:pre-line; overflow-wrap:anywhere; }
+  .pebs-vb .pebs-vb-stand { font-size:.72rem; padding:0 6px; border-radius:8px; border:1px solid var(--warning-color, #ffa600); color:var(--warning-color, #ffa600); }
+  .pebs-vb .pebs-vb-stand.zu { border-color:var(--success-color, #43a047); color:var(--success-color, #43a047); }
+  .pebs-vb .pebs-vb-klein { font-size:.8rem; color:var(--secondary-text-color, #727272); }
+  @media print { .pebs-vb { display:none !important; } }`;
+// ------------------------------------------------------------------ Ende „Verbund“
+
 class PebsStromWasserKarte extends HTMLElement {
   // Rückmeldung beim Speichern (Knopf blinkt, dann ✓ oder ✗)
   get _sp() {
@@ -2349,6 +2573,11 @@ class PebsStromWasserKarte extends HTMLElement {
   getCardSize() { return 14; }
 
   connectedCallback() {
+    // ab 1.20.0 (peBs-Verbund): Link aus einer anderen peBs-Karte – Hinweis zeigen
+    if (!this._ortHoerer) this._ortHoerer = () => setTimeout(() => this._sprungLesen(), 0);
+    window.addEventListener("location-changed", this._ortHoerer);
+    window.addEventListener("popstate", this._ortHoerer);
+    this._sprungLesen();
     if (!this._beobachter) {
       this._beobachter = new ResizeObserver((e) => {
         const b = Math.floor(e[0].contentRect.width);
@@ -2362,7 +2591,32 @@ class PebsStromWasserKarte extends HTMLElement {
     }
   }
 
+  _sprungLesen() {
+    const id = new URLSearchParams(location.search).get("pebs_hinweis");
+    const k = id ? location.pathname + location.search : "";
+    if (!k || k === this._sprungZuletzt) return;
+    this._sprungZuletzt = k;
+    this._sprung = id;
+    this._sprungAusfuehren();
+  }
+
+  _sprungAusfuehren() {
+    const id = this._sprung;
+    if (!id || !this._d) return;
+    this._sprung = null;
+    const h = (this._d.hinweise || []).find((x) => x.id === id);
+    if (h && HAUS_BEREICHE.includes(h.bereich) && TABS.some(([k]) => k === h.bereich)) { this._tab = h.bereich; this._render(); }
+    const ziel = [...this.shadowRoot.querySelectorAll("[data-hinweis-id]")].find((x) => x.dataset.hinweisId === id);
+    if (!ziel) return;
+    for (let p = ziel.parentElement; p; p = p.parentElement) if (p.tagName === "DETAILS") p.open = true;
+    requestAnimationFrame(() => PebsPosition.zeigen(ziel, { oben: true }));
+  }
+
   disconnectedCallback() {
+    if (this._ortHoerer) {
+      window.removeEventListener("location-changed", this._ortHoerer);
+      window.removeEventListener("popstate", this._ortHoerer);
+    }
     if (this._beobachter) { this._beobachter.disconnect(); this._beobachter = null; }
   }
 
@@ -2404,6 +2658,7 @@ class PebsStromWasserKarte extends HTMLElement {
     }
     this._laedt = false;
     this._render();
+    if (this._sprung) this._sprungAusfuehren();  // ab 1.20.0: Link wartete auf die Daten
   }
 
   async _dienst(service, daten, neuLaden = true) {
@@ -2492,6 +2747,7 @@ class PebsStromWasserKarte extends HTMLElement {
   _hilfeAllgemein() {
     // Bedienung – gleich in allen drei Karten
     const bedienung = [
+      "<b>Dazu in anderen Integrationen (neu in 1.20):</b> Unter jedem Hinweis steht zugeklappt „Dazu in anderen Integrationen: …“, wenn die Zentrale im peBs Assistenten (ab 1.69) etwas dazu findet – Abbuchungen des Stromlieferanten in peBs Kontoauszüge, Dokumente, Claude-Fragen und Aufgaben. Antippen zeigt alles, „Öffnen“ springt hin. „Erledigt“ oder „Ignorieren“ gilt über die Zentrale auch für die Claude-Fragen und Aufgaben (aus „Als Aufgabe“), die aus dem Hinweis entstanden sind; „Zurücksetzen“ öffnet sie wieder.",
       "<b>Speichern:</b> Der gedrückte Knopf blinkt „Wird gespeichert …“ und zeigt danach „✓ Gespeichert“ – klappt es nicht, steht dort rot „✗ Nicht gespeichert“ mit dem Grund darunter. Klappt das Eingabefeld nach dem Speichern zu, steht der Stand an seiner Überschrift.",
       "<b>Markieren und kopieren:</b> Texte und Zahlen lange antippen (Handy, Tablet) oder mit der Maus ziehen bzw. doppelt klicken – dann wie gewohnt kopieren. Solange etwas markiert ist, aktualisiert sich die Karte nicht, damit die Markierung bleibt; danach holt sie es nach. In Diagrammen zeigt ein Tipp auf einen Balken, Punkt oder ein Stück die Werte in einem Zettel: Er bleibt stehen, bis du daneben tippst, lässt sich markieren und hat „Kopieren“ für alles.",
       "<b>✕ zum Leeren:</b> Steht in einem Such- oder Eingabefeld etwas, zeigt es rechts ein ✕ – in Suchfeldern immer, in den anderen Feldern, während du darin schreibst (am Rechner auch beim Darüberfahren). Ein Tipp darauf leert das Feld; ein Suchfeld leert sich, ohne dass die Tastatur aufgeht. Strg+Z holt den Text gleich danach zurück. Datum und Uhrzeit haben kein ✕.",
@@ -2836,10 +3092,10 @@ class PebsStromWasserKarte extends HTMLElement {
     const antwortText = this._antwortText(h);
     const knoepfe = kompakt ? "" : this._antwortKnoepfe(h);
     const beispiele = !kompakt && h.beispiele?.length ? `<div class="klein">${h.beispiele.slice(0, 5).map((b) => (b.url ? `<a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.titel)}</a>` : esc(b.titel))).join(" · ")}</div>` : "";
-    return `<div class="befund ${h.offen ? "" : "erledigt"}">
+    return `<div class="befund ${h.offen ? "" : "erledigt"}" data-hinweis-id="${esc(h.id)}">
       <div class="b-kopf">${this._schwere(h.schwere)}<ha-icon class="bereich" icon="${BEREICH_ICON[h.bereich] || "mdi:circle-small"}"></ha-icon><b>${esc(h.titel)}</b></div>
       <div class="b-zahlen">${h.ersparnis ? `<span class="spar">bis ${eur0(h.ersparnis)}/Jahr</span>` : ""}${h.betrag ? `<span class="spar">${eur0(h.betrag)}</span>` : ""}${h.frist ? `<span class="frist">Frist ${datum(h.frist)}${tageBis(h.frist) >= 0 ? ` (in ${tageBis(h.frist)} Tagen)` : " (vorbei)"}</span>` : ""}${h.erstmals ? `<span class="seit">seit ${datum(h.erstmals)}</span>` : ""}</div>
-      ${kompakt ? "" : `<p>${esc(h.text)}</p>`}${beispiele}${kompakt ? "" : this._quellen(h.quellen)}${antwortText}${kompakt ? "" : this._hinweisWg(h)}${knoepfe}</div>`;
+      ${kompakt ? "" : `<p>${esc(h.text)}</p>`}${beispiele}${kompakt ? "" : this._quellen(h.quellen)}${antwortText}${kompakt ? "" : this._hinweisWg(h) + this._verbundHinweis(h)}${knoepfe}</div>`;
   }
 
   // ------------------------------------------------------------------ Weitergeben: Kopieren, Teilen, Als Aufgabe, Claude fragen
@@ -2847,6 +3103,15 @@ class PebsStromWasserKarte extends HTMLElement {
   _quellenZeilen(qs) {
     const z = (qs || []).filter(Boolean).map((q) => `• ${q.name || q.titel || ""}${q.url ? `: ${q.url}` : ""}`);
     return z.length ? `Quellen:\n${z.join("\n")}` : "";
+  }
+
+  // peBs-Verbund (ab 1.20.0): „Dazu in anderen Integrationen“ – Bezüge: Dokumente aus Paperless (Beispiele) und der
+  // Stromlieferant (Buchungen in peBs Kontoauszüge); der Schlüssel ist der aus „Weitergeben“
+  _verbundHinweis(h) {
+    const bez = (h.beispiele || []).slice(0, 10).filter((b) => /^\d+$/.test(String(b.id ?? ""))).map((b) => `paperless:${b.id}`);
+    const lief = h.bereich === "strom" ? String(this._d?.strom?.aktuell?.lieferant || "").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 60) : "";
+    if (lief) bez.push(`haendler:${lief}`);
+    return PebsVerbund.html(this, { herkunft: DOMAIN, id: h.id, schluessel: PebsWeitergeben.schluessel({ quelle: HERKUNFT, id: `hinweis:${h.id}` }), bezuege: bez });
   }
 
   _hinweisWg(h) {

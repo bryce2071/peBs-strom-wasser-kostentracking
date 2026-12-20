@@ -26,6 +26,9 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     ANTWORTEN,
+    DIENST_VERBUND_EINTRAEGE,
+    DIENST_VERBUND_STATUS,
+    VERBUND_STATUS,
     AUFRAEUMEN_AKTIONEN,
     CHECKLISTE_STATUS,
     DIENST_ABRECHNUNG,
@@ -175,6 +178,14 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             raise ServiceValidationError("Bitte das Objekt (z. B. Straße und Hausnummer) angeben.")
         return await _uebersicht(hass).async_liste("grundsteuer", d, loeschen)
 
+    async def _verbund_eintraege(call: ServiceCall) -> ServiceResponse:
+        return _uebersicht(hass).verbund_eintraege()
+
+    async def _verbund_status(call: ServiceCall) -> ServiceResponse:
+        d = call.data
+        return await _uebersicht(hass).async_verbund_status(d["id"], d["status"], d.get("von") or "",
+                                                            d.get("von_name"))
+
     async def _antwort(call: ServiceCall) -> ServiceResponse:
         return await _uebersicht(hass).async_beantworten(call.data["hinweis_id"], call.data["antwort"],
                                                         call.data.get("notiz"))
@@ -245,6 +256,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     anmelden(DIENST_ABRECHNUNG, _abrechnung, SCHEMA_ABRECHNUNG, optional)
     anmelden(DIENST_GRUNDSTEUER, _grundsteuer, SCHEMA_GRUNDSTEUER, optional)
     anmelden(DIENST_ANTWORT, _antwort, SCHEMA_ANTWORT, optional)
+    anmelden(DIENST_VERBUND_EINTRAEGE, _verbund_eintraege, vol.Schema({}), SupportsResponse.ONLY)
+    anmelden(DIENST_VERBUND_STATUS, _verbund_status, vol.Schema({
+        vol.Required("id"): cv.string, vol.Required("status"): vol.In(VERBUND_STATUS),
+        vol.Optional("von", default=""): cv.string, vol.Optional("von_name"): cv.string,
+        vol.Optional("notiz"): cv.string}), optional)
     anmelden(DIENST_CHECKLISTE, _checkliste, SCHEMA_CHECKLISTE, optional)
     anmelden(DIENST_PROBELAUF, _probelauf, SCHEMA_PROBE, SupportsResponse.ONLY)
     anmelden(DIENST_ZUSAMMENFUEHREN, _zusammenfuehren, SCHEMA_ZUSAMMEN, optional)

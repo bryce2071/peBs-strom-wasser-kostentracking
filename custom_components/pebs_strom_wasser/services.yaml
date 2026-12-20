@@ -324,3 +324,27 @@ paperless_aufraeumen:
       example: "[12, 13]"
       selector:
         object:
+
+verbund_eintraege:
+
+verbund_status:
+  fields:
+    id:
+      required: true
+      example: "strom_kein_vertrag"
+      selector:
+        text:
+    status:
+      required: true
+      selector:
+        select:
+          options: ["offen", "erledigt", "ignoriert", "spaeter"]
+    von:
+      selector:
+        text:
+    von_name:
+      selector:
+        text:
+    notiz:
+      selector:
+        text:

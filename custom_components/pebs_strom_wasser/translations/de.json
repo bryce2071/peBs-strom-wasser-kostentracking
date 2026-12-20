@@ -495,6 +495,36 @@
           "description": "Bei ausnehmen/einbeziehen: Paperless-Kennungen (einbeziehen ohne: alle)."
         }
       }
+    },
+    "verbund_eintraege": {
+      "name": "Verbund: Hinweise",
+      "description": "Für die Zentrale im peBs Assistenten (peBs-Verbund): alle Hinweise mit Stand, Bezügen und Link."
+    },
+    "verbund_status": {
+      "name": "Verbund: Stand übernehmen",
+      "description": "Aus der Zentrale: Ein Hinweis wurde woanders erledigt, ignoriert oder wieder geöffnet.",
+      "fields": {
+        "id": {
+          "name": "Hinweis",
+          "description": "Kennung des Hinweises."
+        },
+        "status": {
+          "name": "Stand",
+          "description": "offen, erledigt, ignoriert oder spaeter."
+        },
+        "von": {
+          "name": "Von",
+          "description": "Domain der Integration."
+        },
+        "von_name": {
+          "name": "Von (Name)",
+          "description": "Name der Integration."
+        },
+        "notiz": {
+          "name": "Notiz",
+          "description": "Optional."
+        }
+      }
     }
   }
 }

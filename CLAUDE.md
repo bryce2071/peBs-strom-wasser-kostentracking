@@ -90,3 +90,16 @@
 - Von selbst rollt die Karte nur über `PebsPosition.zeigen(el)`: nur so weit, dass der Anfang zu sehen ist
   (`{ ganz: true }`: das ganze Element, wenn es passt) – kein `scrollIntoView` mit `block: "start"`/`"center"`, nie von
   selbst ganz nach oben. `{ oben: true }` nur für Sprünge aus einer anderen Karte (Link mit Parameter).
+
+## peBs-Verbund (ab 1.20.0)
+
+- Zentrale im peBs Assistenten (ab 1.69.0, Beschreibung dort in `docs/verbund.md`). `verbund.py` (ohne HA): Hinweise
+  als Einträge mit Thema „sw_<Bereich>“ (keine gleiche Sache in anderen Integrationen), Bezüge `paperless:` (Beispiele
+  der Paperless-Befunde) und schwach `haendler:` (Stromlieferant – peBs Kontoauszüge zeigt dazu dessen Buchungen),
+  Stand erledigt | ignorieren → ignoriert, Link je Bereich auf die passende der drei Karten (`?pebs_hinweis=<id>`).
+  Koordinator: Dienste `verbund_eintraege`, `verbund_status` (`async_verbund_status`: erledigt/ignoriert → Antwort mit
+  `verbund`; offen nimmt nur zurück, was die Zentrale gesetzt hat); eigene Antworten meldet `_verbund_melden` (die
+  Zentrale schließt dann Claude-Fragen und Aufgaben aus dem Hinweis), nach jeder Auswertung Ereignis
+  `pebs_verbund_geaendert`. Karte: gemeinsamer Baustein `PebsVerbund` (gleich in allen peBs-Karten, nach
+  „Weitergeben“) unter jedem Hinweis (`_verbundHinweis`), `data-hinweis-id`, Sprung `_sprungLesen`/`_sprungAusfuehren`.
+  Test: `tests/test_verbund.py`.
