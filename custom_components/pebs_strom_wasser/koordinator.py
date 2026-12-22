@@ -94,6 +94,11 @@ EREIGNIS_ASSISTENT = "pebs_assistent_paperless_geaendert"  # peBs Assistent hat 
 NACH_AENDERUNG_S = 20  # so lange sammeln, dann die Paperless-Übersicht neu lesen
 HISTORIE_MAX = 300
 WP_WAERME = re.compile(r"(produced|erzeugt)", re.I)
+# Smart Meter des Wechselrichters: anderer Zähler, aber derselbe Verlauf (für Tage ohne Sensor am Hauszähler)
+VERGLEICH = {"bezug": re.compile(r"smart_?meter.*(bezogene_wirkenergie|real_energy_consumed|energy_real_consumed)$"),
+             "einspeisung": re.compile(r"smart_?meter.*(eingespeiste_wirkenergie|real_energy_produced|"
+                                       r"energy_real_produced)$")}
+ZAEHLER_TAGE = 5 * 366
 UNPASSEND = re.compile(r"today|heute|24_h|12_monate|letzte|vorherige|_total$|stunde|tag$|monat|jahr", re.I)
 
 
@@ -294,17 +299,26 @@ class Uebersicht:
                 return [x for x in w if x] or auto
             return [w] if w else auto
 
+        vergleich = {}
+        for name, muster in VERGLEICH.items():
+            treffer = [s.entity_id for s in self.hass.states.async_all("sensor") if muster.search(s.entity_id)
+                       and s.attributes.get("state_class") in ("total", "total_increasing")]
+            vergleich[name] = min(treffer, key=len) if treffer else None
         return {"bezug": wahl(CONF_BEZUG, bezug), "einspeisung": wahl(CONF_EINSPEISUNG, ein), "pv": wahl(CONF_PV, pv),
                 "wp_strom": wahl(CONF_WP_STROM, wp), "wp_waerme": waerme, "wallbox": wahl(CONF_WALLBOX, wallbox),
                 "laden": [a["stat_energy_to"] for a in akku if a.get("stat_energy_to")],
                 "entladen": [a["stat_energy_from"] for a in akku if a.get("stat_energy_from")],
-                "preis_helfer": self.opt.get(CONF_PREIS_HELFER) or preis}
+                "preis_helfer": self.opt.get(CONF_PREIS_HELFER) or preis,
+                "wasser": [x["stat_energy_from"] for x in q if x.get("type") == "water" and x.get("stat_energy_from")],
+                "vergleich": vergleich}
 
     async def _ha_daten(self, mit_stunden: bool) -> dict[str, Any]:
         from homeassistant.components.recorder import get_instance  # noqa: PLC0415
         from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
 
         q = await self._energiequellen()
+        vergleich = q.pop("vergleich")
+        wasser_ids = q.pop("wasser")
         alle = {e for k, v in q.items() if k != "preis_helfer" for e in v}
         jetzt = dt_util.now()
         start = (jetzt.replace(day=1, hour=0, minute=0, second=0, microsecond=0) - dt.timedelta(days=36 * 31)) \
@@ -338,13 +352,49 @@ class Uebersicht:
                     beginn = zeile["start"]
                     h = int(beginn if isinstance(beginn, (int, float)) else beginn.timestamp())
                     stunden[h] = stunden.get(h, 0.0) + max(0.0, float(zeile["change"]))
+        zaehler_tage = self.ha.get("zaehler_tage") or {}
+        if mit_stunden:
+            try:
+                zaehler_tage = await self._zaehler_tage({
+                    "bezug": (q["bezug"] or [None])[0], "einspeisung": (q["einspeisung"] or [None])[0],
+                    "wasser": (wasser_ids or [None])[0], "bezug_vergleich": vergleich.get("bezug"),
+                    "einspeisung_vergleich": vergleich.get("einspeisung")})
+            except Exception as err:  # noqa: BLE001 – ohne Tagesstände bleiben die Ablesungen
+                _LOGGER.warning("Tagesstände der Zähler nicht lesbar: %s", err)
         zaehler = None
         if q["bezug"]:
             stand = self._zustand_zahl(q["bezug"][0])
             if stand is not None:
                 zaehler = {"stand": round(stand, 1), "datum": self._heute(), "entity": q["bezug"][0]}
         return {"monate": monate, "stunden_bezug": stunden, "zaehler_strom": zaehler, "quellen": q,
-                "preis_helfer": q.get("preis_helfer")}
+                "preis_helfer": q.get("preis_helfer"), "zaehler_tage": zaehler_tage}
+
+    async def _zaehler_tage(self, ids: dict[str, str | None]) -> dict[str, dict[str, Any]]:
+        """Stand am Ende jedes Tages (Langzeitstatistik, bis fünf Jahre) je Zähler, heute der aktuelle Stand."""
+        from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+        from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
+
+        ids = {k: v for k, v in ids.items() if v and not (k.endswith("_vergleich") and v in (ids.get("bezug"),
+                                                                                             ids.get("einspeisung")))}
+        if not ids:
+            return {}
+        start = dt_util.start_of_local_day() - dt.timedelta(days=ZAEHLER_TAGE)
+        stat = await get_instance(self.hass).async_add_executor_job(
+            statistics_during_period, self.hass, start, None, set(ids.values()), "day",
+            {"energy": "kWh", "volume": "m³"}, {"state"})
+        aus: dict[str, dict[str, Any]] = {}
+        for name, eid in ids.items():
+            werte: dict[str, float] = {}
+            for zeile in stat.get(eid) or []:
+                if zeile.get("state") is None:
+                    continue
+                beginn = zeile["start"]
+                zeit = dt_util.as_local(dt_util.utc_from_timestamp(beginn if isinstance(beginn, (int, float))
+                                                                  else beginn.timestamp()))
+                werte[zeit.date().isoformat()] = round(float(zeile["state"]), 3)
+            if werte:
+                aus[name] = {"entity": eid, "werte": werte}
+        return aus
 
     async def _preis_sync(self, ergebnis: dict[str, Any], meldungen: list[str]) -> None:
         """Preis-Helfer des Energie-Dashboards auf den aktuellen Arbeitspreis setzen (nur wenn eingeschaltet)."""

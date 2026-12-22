@@ -25,6 +25,13 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
   Börsenpreisen nachgerechnet; Angebotsrechner.
 - **Zählerstände:** aus Rechnungen, Ablesebelegen und Portalansichten; der heutige Stand wird mit der
   Home-Assistant-Statistik fortgeschrieben (nur Differenzen – es spielt keine Rolle, welchen Zähler HA misst).
+- **Zähler 1.8.0, 2.8.0 und Wasser** (ab 1.21.0, je ein eigener Tab): alle Ablesungen aus Rechnungen,
+  Ablesebestätigungen, Einspeiseabrechnungen, Handeinträgen und dem Sensor am Zähler, auch über einen Zählerwechsel
+  hinweg; Stand am Monatsende, Monate im Jahresvergleich, Jahre nach Jahreszeit, Tageskarte, gleitendes Mittel,
+  Wochentage, höchste Tage. Die **Prognose** rechnet mit dem mittleren Tag je Kalendermonat (viel im Winter, wenig im
+  Sommer) samt Spanne, Kosten, Stand zum Jahresende und einer Probe gegen das letzte Jahr. Tage ohne Sensor werden nach
+  dem Smart Meter des Wechselrichters verteilt, der vorher an den echten Zähler angeglichen wird; vom Versorger
+  geschätzte Stände werden erkannt und markiert.
 - **Heizung & PV:** Herkunft des Stroms (Netz/PV), Autarkie, Eigenverbrauch, Wärmepumpe mit Arbeitszahl,
   Heizkosten Gas gegen Wärmepumpe je Heizperiode, Wallbox, Einspeisung mit Vergütung und EEG-Ende, KfW-Fristen.
 - **Wasser:** Abrechnungen, Verbrauch je Person und Tag, Kosten nach Trinkwasser/Schmutzwasser/Grundgebühr/
@@ -88,7 +95,7 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
 
    | Karte | Name in der Kartenauswahl | Inhalt |
    |---|---|---|
-   | `type: custom:pebs-strom-wasser-karte` | peBs Strom & Wasser | Überblick, Strom, Heizung & PV, Wasser, Grundsteuer & Abgaben, Fristen (optional `tab: strom` usw.) |
+   | `type: custom:pebs-strom-wasser-karte` | peBs Strom & Wasser | Überblick, Strom, Heizung & PV, Wasser, 1.8.0 Bezug, 2.8.0 Einspeisung, Wasserzähler, Grundsteuer & Abgaben, Fristen (optional `tab: strom`, `z180`, `z280`, `zwasser` usw.) |
    | `type: custom:pebs-vorsorge-karte` | peBs Erbe & Vorsorge | Checkliste, Erbfolge, Erbschaftsteuer-Rechner, Schritte im Erbfall |
    | `type: custom:pebs-paperless-ordnung-karte` | peBs Paperless-Ordnung | Paperless durchgezählt, Befunde, Aufräumvorschläge |
 

@@ -283,6 +283,10 @@
         "zaehler": {
           "name": "Meter number",
           "description": "Optional."
+        },
+        "notiz": {
+          "name": "Note",
+          "description": "For example where the reading comes from."
         }
       }
     },

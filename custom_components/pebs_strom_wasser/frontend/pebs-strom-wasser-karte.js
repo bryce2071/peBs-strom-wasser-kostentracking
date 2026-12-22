@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.20.0";
+const VERSION = "1.21.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -68,6 +68,8 @@ const VORSORGE_TEXT = { gefunden: "gefunden", erledigt: "erledigt", offen: "offe
 const TABS = [
   ["uebersicht", "Überblick", "mdi:view-dashboard-outline"], ["strom", "Strom", "mdi:lightning-bolt-outline"],
   ["energie", "Heizung & PV", "mdi:solar-power-variant-outline"], ["wasser", "Wasser", "mdi:water-outline"],
+  ["z180", "1.8.0 Bezug", "mdi:transmission-tower-import"], ["z280", "2.8.0 Einspeisung", "mdi:transmission-tower-export"],
+  ["zwasser", "Wasserzähler", "mdi:gauge"],
   ["abgaben", "Grundsteuer & Abgaben", "mdi:home-city-outline"], ["fristen", "Fristen", "mdi:calendar-clock"],
 ];
 // Hinweise, die in die Haus-Karte gehören (wie HAUS_BEREICHE in auswertung.py)
@@ -78,6 +80,15 @@ const KARTEN = {
   vorsorge: { titel: "Erbe &amp; Vorsorge", tab: "vorsorge" },
   ordnung: { titel: "Paperless-Ordnung", tab: "ordnung" },
 };
+// Zähler-Tabs (ab 1.21.0): Wörter, Farbe und Sparte je Zählwerk
+const ZAEHLER = {
+  bezug: { kurz: "1.8.0", lang: "Zähler 1.8.0 (Netzbezug)", menge: "Netzbezug", einheit: "kWh", farbe: "strom", sparte: "strom", icon: "mdi:transmission-tower-import" },
+  einspeisung: { kurz: "2.8.0", lang: "Zähler 2.8.0 (Einspeisung)", menge: "Einspeisung", einheit: "kWh", farbe: "einspeisung", sparte: "einspeisung", icon: "mdi:transmission-tower-export" },
+  wasser: { kurz: "Wasser", lang: "Wasserzähler", menge: "Verbrauch", einheit: "m³", farbe: "wasser", sparte: "wasser", icon: "mdi:water" },
+};
+const MONATE = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+const TAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const HERKUNFT_TEXT = { m: "gemessen", r: "rekonstruiert", s: "nach Jahreszeit geschätzt" };
 const VERWANDT = [["ehegatte", "Ehepartner"], ["kind", "Kind"], ["enkel", "Enkel"], ["eltern", "Eltern"], ["klasse2", "Geschwister, Nichte, Neffe"], ["klasse3", "Sonstige"]];
 
 const fmtEur = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
@@ -2719,6 +2730,9 @@ class PebsStromWasserKarte extends HTMLElement {
         <div class="fuss">${{ vorsorge: "Sachliche Übersicht mit Quellen – keine Rechts- oder Steuerberatung", ordnung: "Gezählt und gelesen – in Paperless geändert wird nur auf deinen Knopfdruck: Zusammenführen, Löschen, Zuordnen, Aufträge an Claude" }[this._karte] || "Sachliche Übersicht mit Quellen – keine Rechts-, Steuer- oder Energieberatung"} · peBs Strom &amp; Wasser v${VERSION}</div>
       </ha-card>`;
     this._verdrahten();
+    // Bei vielen Tabs auf dem Handy: der gewählte bleibt im Bild
+    const an = this.shadowRoot.querySelector(".tab.an"); const nav = an?.parentElement;
+    if (nav && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = an.offsetLeft - nav.offsetLeft - (nav.clientWidth - an.offsetWidth) / 2;
   }
 
   /* Zugeklappte Erklärung; ob offen oder zu, bleibt beim Neuzeichnen erhalten. Leere Punkte (false, "") fallen weg. */
@@ -2779,7 +2793,8 @@ class PebsStromWasserKarte extends HTMLElement {
     return this._hilfe("allgemein", "Wichtig zu wissen", [
       "<b>Sachliche Übersicht mit Quellen</b> – keine Rechts-, Steuer- oder Energieberatung. Richtwerte, Tarife und Steuersätze stehen mit Stand und Quelle in der Integration.",
       "Die Zahlen kommen von selbst aus Rechnungen, Verträgen und Bescheiden in Paperless-ngx, Synology Drive und dem Mailpostfach, dazu die Zähler aus dem Energie-Dashboard und – falls vorhanden – der neueste Finanzguru-Export („laut Konto“). „Aktualisieren“ holt Dokumente, Mails und Preise sofort.",
-      "Zählerstände aus Home Assistant zählen nur als Differenz seit der letzten Ablesung – welchen Zähler Home Assistant misst, spielt also keine Rolle.",
+      "Zählerstände aus Home Assistant zählen im Bereich Strom nur als Differenz seit der letzten Ablesung – welchen Zähler Home Assistant misst, spielt also keine Rolle. In den Zähler-Bereichen (1.8.0, 2.8.0, Wasserzähler) gilt der Stand des Sensors selbst, wenn er mit deinen Ablesungen übereinstimmt.",
+      "<b>Zähler-Bereiche (neu in 1.21):</b> „1.8.0 Bezug“, „2.8.0 Einspeisung“ und „Wasserzähler“ zeigen alle Stände, Diagramme und eine Prognose mit mittleren Werten je Monat.",
       "Die Integration liest nur – Paperless, Drive und Mails, ohne Markierungen zu ändern – und speichert keine Zugangsdaten.",
       "<b>Erbe &amp; Vorsorge und Paperless-Ordnung (neu in 1.11):</b> Beides hat jetzt eine eigene Karte und einen eigenen Tab – „Erbe &amp; Vorsorge“ im Dashboard Finanzen, „Paperless-Ordnung“ im Dashboard Persönlicher Assistent (neben „Ordnerstruktur“). Diese Karte zeigt nur noch, was ums Haus geht: Strom, Heizung &amp; PV, Wasser, Grundsteuer &amp; Abgaben und Fristen. „Das Wichtigste jetzt“, die Kachel Sparpotenzial und der Sensor „Offene Hinweise“ zählen nur diese Hinweise; Testament, Vollmachten oder Zugangsdaten in Paperless stehen nur noch in ihrer eigenen Karte. Im Fenster „Karte hinzufügen“ heißen die beiden „peBs Erbe &amp; Vorsorge“ und „peBs Paperless-Ordnung“.",
       `<b>Ordner in Synology Drive (neu in 1.10):</b> Welche Ordner gelesen werden, sagt peBs Ordnerstruktur – Strom &amp; Gas, Heizung &amp; Energie, Nebenkosten &amp; Gemeinde, Kauf &amp; Grundbuch sowie Recht &amp; Vorsorge (für die Karte Erbe &amp; Vorsorge) aus ihrer angelegten Struktur, in allen Bereichen (z. B. „Meine Dateien“ und ein gemeinsamer Ordner). Hat ein Bereich noch keine Struktur (etwa ein gemeinsamer Ordner vor dem Aufräumen), nennt peBs Ordnerstruktur dort die vorhandenen Ordner, die zu diesen Themen passen; Ordner mit unklarem Inhalt bleiben außen vor. Benennst oder verschiebst du dort einen dieser Ordner, liest diese Integration von selbst den neuen. Eigene Ordner aus den Einstellungen kommen dazu; ohne peBs Ordnerstruktur sucht sie wie bisher selbst. Ordner, die es nicht mehr gibt, werden übersprungen und oben als Meldung genannt.${this._driveOrdnerText()}`,
@@ -2825,6 +2840,30 @@ class PebsStromWasserKarte extends HTMLElement {
         "Abschlag-Check, Kosten laut Konto und ein Rechner, ob sich ein Gartenwasserzähler lohnt.",
         "Fehlende Abrechnungen nachtragen und den Wasserzähler ablesen geht unten von Hand.",
         "Unter jedem Hinweis: <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>.",
+      ],
+      z180: [
+        "1.8.0 ist das Zählwerk für Strom, den du aus dem Netz beziehst. Kosten sind mit dem Arbeits- und Grundpreis des jeweiligen Vertrags gerechnet, künftige mit dem heutigen.",
+        "<b>Neu in 1.21:</b> Eigener Bereich für den Zähler mit allen Ständen, Diagrammen und Prognose. Die Stände kommen aus Rechnungen, Ablesebestätigungen und Ablesungen in Paperless, Drive und Mails, aus deinen Einträgen und aus Home Assistant.",
+        "<b>Herkunft:</b> „Gemessen“ kommt vom Sensor am Zähler. „Rekonstruiert“ heißt: Die Menge zwischen zwei Ablesungen ist echt, auf die Tage verteilt nach dem Smart Meter des Wechselrichters. „Nach Jahreszeit geschätzt“ ist nur nach typischem Jahresverlauf verteilt.",
+        "<b>Prognose:</b> Sie nimmt für jeden Kalendermonat den mittleren Tag der letzten gut drei Jahre (neuere zählen mehr) und passt ihn an die letzten 45 Tage an; das läuft nach einigen Wochen aus. So wird ein Winter mit hohem Verbrauch nie aufs ganze Jahr hochgerechnet, ein Sommer auch nicht. Die Spanne kommt aus den Unterschieden der Jahre. „Probe“ zeigt, wie gut dieselbe Rechnung vor einem Jahr gelegen hätte.",
+        "<b>⚠ hinter einem Stand:</b> Er passt nicht zum Verlauf, vermutlich hat der Versorger geschätzt. Jahreswerte hier können deshalb von „Verbrauch und Kosten je Jahr“ im Bereich Strom abweichen – dort zählt, was abgerechnet wurde.",
+        "Unten lässt sich ein Stand eintragen, auch mit älterem Datum. Bei einem Zählerwechsel den Endstand des alten mit seiner Nummer und den Anfangsstand des neuen eintragen.",
+      ],
+      z280: [
+        "2.8.0 ist das Zählwerk für Strom, den du ins Netz einspeist. Kosten heißt hier Vergütung, mit dem mittleren Satz aus der letzten Abrechnung.",
+        "<b>Neu in 1.21:</b> Eigener Bereich für den Zähler mit allen Ständen, Diagrammen und Prognose. Die Stände kommen aus Rechnungen, Ablesebestätigungen und Ablesungen in Paperless, Drive und Mails, aus deinen Einträgen und aus Home Assistant.",
+        "<b>Herkunft:</b> „Gemessen“ kommt vom Sensor am Zähler. „Rekonstruiert“ heißt: Die Menge zwischen zwei Ablesungen ist echt, auf die Tage verteilt nach dem Smart Meter des Wechselrichters. „Nach Jahreszeit geschätzt“ ist nur nach typischem Jahresverlauf verteilt.",
+        "<b>Prognose:</b> Sie nimmt für jeden Kalendermonat den mittleren Tag der letzten gut drei Jahre (neuere zählen mehr) und passt ihn an die letzten 45 Tage an; das läuft nach einigen Wochen aus. So wird ein Winter mit hohem Verbrauch nie aufs ganze Jahr hochgerechnet, ein Sommer auch nicht. Die Spanne kommt aus den Unterschieden der Jahre. „Probe“ zeigt, wie gut dieselbe Rechnung vor einem Jahr gelegen hätte.",
+        "<b>⚠ hinter einem Stand:</b> Er passt nicht zum Verlauf, vermutlich hat der Versorger geschätzt. Jahreswerte hier können deshalb von „Verbrauch und Kosten je Jahr“ im Bereich Strom abweichen – dort zählt, was abgerechnet wurde.",
+        "Unten lässt sich ein Stand eintragen, auch mit älterem Datum. Bei einem Zählerwechsel den Endstand des alten mit seiner Nummer und den Anfangsstand des neuen eintragen.",
+      ],
+      zwasser: [
+        "Alle Stände des Wasserzählers. Ohne Sensor am Zähler gibt es keine echten Tageswerte; Monate sind nach typischem Jahresverlauf verteilt. Je öfter du abliest, desto genauer wird es. Ein Wassersensor im Energie-Dashboard wird von selbst mitgelesen.",
+        "<b>Neu in 1.21:</b> Eigener Bereich für den Zähler mit allen Ständen, Diagrammen und Prognose. Die Stände kommen aus Rechnungen, Ablesebestätigungen und Ablesungen in Paperless, Drive und Mails, aus deinen Einträgen und aus Home Assistant.",
+        "<b>Herkunft:</b> „Gemessen“ kommt vom Sensor am Zähler. „Rekonstruiert“ heißt: Die Menge zwischen zwei Ablesungen ist echt, auf die Tage verteilt nach dem Smart Meter des Wechselrichters. „Nach Jahreszeit geschätzt“ ist nur nach typischem Jahresverlauf verteilt.",
+        "<b>Prognose:</b> Sie nimmt für jeden Kalendermonat den mittleren Tag der letzten gut drei Jahre (neuere zählen mehr) und passt ihn an die letzten 45 Tage an; das läuft nach einigen Wochen aus. So wird ein Winter mit hohem Verbrauch nie aufs ganze Jahr hochgerechnet, ein Sommer auch nicht. Die Spanne kommt aus den Unterschieden der Jahre. „Probe“ zeigt, wie gut dieselbe Rechnung vor einem Jahr gelegen hätte.",
+        "<b>⚠ hinter einem Stand:</b> Er passt nicht zum Verlauf, vermutlich hat der Versorger geschätzt. Jahreswerte hier können deshalb von „Verbrauch und Kosten je Jahr“ im Bereich Strom abweichen – dort zählt, was abgerechnet wurde.",
+        "Unten lässt sich ein Stand eintragen, auch mit älterem Datum. Bei einem Zählerwechsel den Endstand des alten mit seiner Nummer und den Anfangsstand des neuen eintragen.",
       ],
       abgaben: [
         "Grundsteuer je Objekt mit Raten und Fälligkeiten – die echten Abbuchungen laut Konto gehen vor der Vorschau-Mail. Ein Objekt lässt sich eintragen, umbenennen oder einer Abbuchung zuordnen.",
@@ -2957,7 +2996,7 @@ class PebsStromWasserKarte extends HTMLElement {
       return this._letzterFehler || false;
     };
     if (art === "zaehler") {
-      setze(["sparte", "datum", "zaehler"]); setze(["stand"], true);
+      setze(["sparte", "datum", "zaehler", "notiz"]); setze(["stand"], true);
       if (!daten.datum || daten.stand === undefined) return fehlt("Bitte Datum und Stand angeben.");
       return speichern("zaehlerstand_eintragen", "Zählerstand gespeichert.");
     }
@@ -3590,6 +3629,177 @@ class PebsStromWasserKarte extends HTMLElement {
         <label>Datum<input type="date" name="datum" value="${new Date().toISOString().slice(0, 10)}"></label><label>Stand (m³)<input name="stand" inputmode="decimal"></label>
         <div class="knoepfe"><button class="knopf" type="submit">Speichern</button></div></form><div class="klein">Mit zwei Ablesungen im Abstand von ein paar Monaten rechnet die Integration den Jahresverbrauch aktuell hoch.</div></details>`;
     return teil;
+  }
+
+  // ------------------------------------------------------------------ Tabs: Zähler 1.8.0, 2.8.0 und Wasser (ab 1.21.0)
+
+  _tab_z180() { return this._zaehlerTab("bezug"); }
+  _tab_z280() { return this._zaehlerTab("einspeisung"); }
+  _tab_zwasser() { return this._zaehlerTab("wasser"); }
+
+  // Säulen (Rückblick und Prognose) mit Spanne; punkte: [{label, ist, soll, unten, oben, tip}]
+  _saeulenSpanne(punkte, farbe, mittel = null, hoehe = 230) {
+    const W = this._w; const links = 48; const rechts = 8; const oben = 16; const unten = 26; const ih = hoehe - oben - unten; const iw = W - links - rechts;
+    const ax = this._achse(Math.max(...punkte.map((p) => Math.max((p.ist || 0) + (p.soll || 0), p.oben || 0)), mittel || 0, 0.1));
+    const y = (v) => oben + ih - (v / ax.max) * ih; const band = iw / punkte.length; const bw = Math.min(26, band * 0.62);
+    const schritt = Math.max(1, Math.ceil(38 / band));
+    let s = `<svg class="diagramm" width="${W}" height="${hoehe}" viewBox="0 0 ${W} ${hoehe}" role="img">`;
+    for (const t of ax.schritte) s += `<line x1="${links}" x2="${W - rechts}" y1="${y(t)}" y2="${y(t)}" class="gitter"/><text x="${links - 6}" y="${y(t) + 4}" class="achse" text-anchor="end">${fmtZahl(t, ax.max < 5 ? 1 : 0)}</text>`;
+    punkte.forEach((p, i) => {
+      const m = links + band * (i + 0.5); const x = m - bw / 2; const a = p.ist || 0; const b = p.soll || 0;
+      if (a) s += `<rect x="${x}" y="${y(a)}" width="${bw}" height="${y(0) - y(a)}" rx="2" fill="${farbe}"/>`;
+      if (b) s += `<rect x="${x}" y="${y(a + b)}" width="${bw}" height="${Math.max(0, y(a) - y(a + b))}" rx="2" fill="${farbe}" fill-opacity="0.38"/>`;
+      if (!leer(p.oben) && p.oben > p.unten) s += `<path d="M${m},${y(p.oben)} V${y(p.unten)} M${m - 3},${y(p.oben)} h6 M${m - 3},${y(p.unten)} h6" fill="none" class="spanne"/>`;
+      if (i % schritt === 0) s += `<text x="${m}" y="${hoehe - 8}" class="achse" text-anchor="middle">${esc(p.label)}</text>`;
+      s += `<rect x="${links + band * i}" y="${oben}" width="${band}" height="${ih}" fill="transparent" data-tip="${esc(p.tip)}"/>`;
+    });
+    if (mittel) s += `<line x1="${links}" x2="${W - rechts}" y1="${y(mittel)}" y2="${y(mittel)}" class="referenz" style="stroke:var(--ink2)"/>`;
+    return `${s}<line x1="${links}" x2="${W - rechts}" y1="${y(0)}" y2="${y(0)}" class="basis"/></svg>`;
+  }
+
+  // Zählerstand: Verlauf der letzten 12 Monate, gestrichelt die Prognose mit Spanne
+  _standVorschau(z, farbe, einheit) {
+    const p = z.prognose; const W = this._w; const H = 260; const links = 54; const rechts = 12; const oben = 14; const unten = 26; const ih = H - oben - unten; const iw = W - links - rechts;
+    const t = (iso) => new Date(iso).getTime(); const heute = t(z.stand_datum);
+    const vor = (z.verlauf || []).filter(([x]) => heute - t(x) <= 366 * 864e5);
+    const ende = (m) => { const [j, mm] = m.split("-").map(Number); return new Date(Date.UTC(j, mm, 0)).toISOString().slice(0, 10); };
+    const nach = p.monate.slice(0, 13).map((m) => ({ d: ende(m.monat), ...m }));
+    if (!nach.length) return "";
+    const start = { d: z.stand_datum, stand: z.stand, stand_unten: z.stand, stand_oben: z.stand };
+    const t0 = vor.length ? t(vor[0][0]) : heute; const t1 = t(nach[nach.length - 1].d);
+    const lo = vor.length ? vor[0][1] : z.stand; const ax = this._achse(nach[nach.length - 1].stand_oben, lo);
+    const x = (ms) => links + ((ms - t0) / Math.max(1, t1 - t0)) * iw; const y = (v) => oben + ih - ((v - ax.min) / Math.max(1e-9, ax.max - ax.min)) * ih;
+    const linie = (ps) => ps.map(([a, b], i) => `${i ? "L" : "M"}${x(t(a)).toFixed(1)},${y(b).toFixed(1)}`).join(" ");
+    let s = `<svg class="diagramm" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">`;
+    for (const st of ax.schritte) s += `<line x1="${links}" x2="${W - rechts}" y1="${y(st)}" y2="${y(st)}" class="gitter"/><text x="${links - 6}" y="${y(st) + 4}" class="achse" text-anchor="end">${fmtZahl(st, 0)}</text>`;
+    const d0 = new Date(t0); const alle = Math.max(1, Math.ceil(52 / (iw / 24)));
+    for (let i = 1; i <= 26; i += 1) {
+      const ms = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + i, 1); if (ms > t1) break;
+      if (i % alle === 0) s += `<text x="${x(ms)}" y="${H - 8}" class="achse" text-anchor="middle">${monat(new Date(ms).toISOString().slice(0, 7))}</text>`;
+    }
+    const ps = [start, ...nach];
+    s += `<path d="${linie(ps.map((q) => [q.d, q.stand_oben]))} ${linie(ps.slice().reverse().map((q) => [q.d, q.stand_unten])).replace("M", "L")} Z" fill="${farbe}" fill-opacity="0.16"/>`;
+    if (vor.length > 1) s += `<path d="${linie(vor)}" fill="none" stroke="${farbe}" stroke-width="2.2" stroke-linejoin="round"/>`;
+    s += `<path d="${linie(ps.map((q) => [q.d, q.stand]))}" class="referenz" style="stroke:${farbe}"/>`;
+    s += `<line x1="${x(heute)}" x2="${x(heute)}" y1="${oben}" y2="${oben + ih}" class="heute"/><circle cx="${x(heute)}" cy="${y(z.stand)}" r="4.5" fill="${farbe}" class="ring"/>`;
+    const punkte = [...vor.map(([a, b]) => [a, `<b>${datum(a)}</b><br>Stand ${fmtZahl(b, 0)} ${einheit}`]), ...nach.map((q) => [q.d, `<b>Prognose ${datum(q.d)}</b><br>Stand ≈ ${fmtZahl(q.stand, 0)} ${einheit}<br>Spanne ${fmtZahl(q.stand_unten, 0)} – ${fmtZahl(q.stand_oben, 0)}`])];
+    punkte.forEach(([a, tip], i) => {
+      const l = i ? (x(t(punkte[i - 1][0])) + x(t(a))) / 2 : links; const r = i < punkte.length - 1 ? (x(t(punkte[i + 1][0])) + x(t(a))) / 2 : W - rechts;
+      s += `<rect x="${l}" y="${oben}" width="${Math.max(1, r - l)}" height="${ih}" fill="transparent" data-tip="${esc(tip)}"/>`;
+    });
+    return `${s}</svg>`;
+  }
+
+  // Ein Kästchen je Tag, eine Spalte je Woche (letzte 53 Wochen)
+  _tageskarte(z, farbe, zahl) {
+    const { start, werte, art } = z.tage; const n = Math.min(werte.length, 371); const ab = werte.length - n;
+    const t0 = new Date(`${start}T00:00:00Z`).getTime() + ab * 864e5; const versatz = (new Date(t0).getUTCDay() + 6) % 7;
+    const spalten = Math.ceil((n + versatz) / 7); const W = this._w; const links = 22; const g = Math.min(17, (W - links) / spalten); const oben = 14; const H = oben + g * 7 + 4;
+    const max = [...werte.slice(ab)].filter((v) => !leer(v)).sort((a, b) => a - b); const spitze = max[Math.floor(max.length * 0.98)] || 1;
+    let s = `<svg class="diagramm" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">`;
+    ["Mo", "", "Mi", "", "Fr", "", "So"].forEach((w, i) => { if (w) s += `<text x="0" y="${oben + g * i + g * 0.8}" class="achse" style="font-size:9px">${w}</text>`; });
+    let mAlt = -1; let xAlt = -99;
+    for (let i = 0; i < n; i += 1) {
+      const dt = new Date(t0 + i * 864e5); const sp = Math.floor((i + versatz) / 7); const ze = (i + versatz) % 7; const v = werte[ab + i]; const x = links + sp * g;
+      if (dt.getUTCMonth() !== mAlt && dt.getUTCDate() <= 7) { mAlt = dt.getUTCMonth(); if (x - xAlt > 24) { s += `<text x="${x}" y="9" class="achse" style="font-size:9px">${MONATE[mAlt]}</text>`; xAlt = x; } }
+      const d = leer(v) ? 0 : 0.08 + 0.92 * Math.sqrt(Math.min(1, Math.max(0, v) / spitze));
+      s += `<rect x="${x}" y="${oben + ze * g}" width="${g - 1}" height="${g - 1}" rx="${g > 9 ? 2 : 1}" fill="${leer(v) ? "var(--gitter)" : farbe}" fill-opacity="${leer(v) ? 0.5 : d.toFixed(2)}" data-tip="${esc(`<b>${TAGE[ze]}, ${datum(dt.toISOString())}</b><br>${leer(v) ? "keine Daten" : `${zahl(v)} – ${HERKUNFT_TEXT[art[ab + i]] || ""}`}`)}"/>`;
+    }
+    return `${s}</svg>`;
+  }
+
+  _zaehlerTab(name) {
+    const D = this._d; const z = (D.zaehler || {})[name]; const Z = ZAEHLER[name];
+    const eintragen = `<details class="neu"><summary>Zählerstand eintragen</summary><form class="formular reihe" data-form="zaehler"><input type="hidden" name="sparte" value="${Z.sparte}">
+      <label>Datum<input type="date" name="datum" value="${new Date().toISOString().slice(0, 10)}"></label><label>Stand (${Z.einheit})<input name="stand" inputmode="decimal"></label><label>Zählernummer (bei altem oder neuem Zähler)<input name="zaehler"></label><label>Notiz<input name="notiz"></label>
+      <div class="knoepfe"><button class="knopf" type="submit">Speichern</button></div></form></details>`;
+    if (!z || !(z.ablesungen || []).length) return `<div class="leer klein">Noch keine Zählerstände gefunden. Trag unten den ersten ein – mit dem zweiten beginnt die Auswertung.</div>${eintragen}`;
+    const wasser = name === "wasser"; const farbe = this._f(Z.farbe); const e = Z.einheit; const p = z.prognose; const n0 = 0; const n1 = wasser ? 2 : 1;
+    const q = (x) => (leer(x) ? "–" : `${fmtZahl(x, n0)} ${e}`); const tg = (x) => (leer(x) ? "–" : `${fmtZahl(x, n1)} ${e}`);
+    const geld = (x) => (leer(x) ? "" : `≈ ${eur0(x)}`); const wort = Z.menge; const plus = name === "einspeisung";
+    const wechsel = (a, b) => { if (leer(a) || leer(b) || !b) return ""; const f = (a - b) / b; if (Math.abs(f) < 0.005) return "wie im Vorjahr"; return `<span class="${(f > 0) === plus ? "runter" : "rauf"}">${f > 0 ? "+" : "−"}${fmtZahl(Math.abs(f) * 100, 0)} %</span> zum Vorjahr`; };
+    const echt = /[mr]/.test(z.tage?.art || ""); const zt = z.zeitraeume || {}; const jahr = (z.jahre || []).find((j) => j.laufend); const s = z.saison || {};
+    const herkunft = (h) => Object.entries(h || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v >= 0.995 ? "" : `${fmtZahl(v * 100, 0)} % `}${HERKUNFT_TEXT[k]}`).join(", ");
+    const STAND = { sensor: "live vom Zähler", fortgeschrieben: "seit der letzten Ablesung fortgeschrieben", ablesung: "abgelesen", geschaetzt: "seit der letzten Ablesung nach Jahreszeit geschätzt" };
+    let t = `<section class="kacheln">${[
+      this._kachel(`Stand ${Z.kurz}`, q(z.stand), `${datum(z.stand_datum)} · ${STAND[z.stand_art] || ""}`, Z.icon),
+      jahr ? this._kachel(`${wort} ${jahr.jahr} bisher`, q(jahr.menge), [geld(jahr.kosten), `Ø ${tg(jahr.pro_tag)} am Tag`].filter(Boolean).join(" · "), "mdi:calendar-today") : "",
+      zt["30"] ? this._kachel("Letzte 30 Tage", q(zt["30"].menge), echt ? wechsel(zt["30"].menge, zt["30"].vorjahr) : "nach Jahreszeit geschätzt", "mdi:calendar-month") : "",
+      zt["365"] ? this._kachel("Letzte 365 Tage", q(zt["365"].menge), echt ? wechsel(zt["365"].menge, zt["365"].vorjahr) : "aus den Ablesungen gerechnet", "mdi:calendar-sync") : "",
+      p ? this._kachel("Nächste 12 Monate", q(p.zwoelf.menge), `${q(p.zwoelf.unten)} bis ${q(p.zwoelf.oben)}${p.zwoelf.kosten ? ` · ${geld(p.zwoelf.kosten)}` : ""}`, "mdi:crystal-ball") : "",
+      p ? this._kachel(`Stand am 31.12.${p.jahr.jahr}`, q(p.jahr.stand), `${wort} im Jahr dann ${q(p.jahr.menge)}`, "mdi:flag-checkered") : "",
+    ].join("")}</section>`;
+    // Was noch fehlt oder nicht passt
+    const w = z.wechsel;
+    if (w) t += `<div class="hinweis"><b>Zählerwechsel ohne Einbaudatum:</b> Der alte Zähler stand am ${datum(w.alt_datum)} bei ${q(w.alt_stand)}, der neue am ${datum(w.neu_datum)} bei ${q(w.neu_stand)}. Gerechnet ist, dass der neue bei 0 begann und etwa am ${datum(w.einbau)} eingebaut wurde. Genau wird es, wenn du unten den Endstand des alten Zählers (mit seiner Nummer) und den Stand 0 des neuen am Einbautag einträgst.</div>`;
+    const auff = z.ablesungen.filter((a) => a.auffaellig && !leer(a.eher) && Math.abs(a.eher - a.stand) > Math.max(20, 0.02 * a.stand));
+    if (auff.length) t += `<div class="hinweis"><b>Stände, die nicht zum Verlauf passen:</b> ${auff.map((a) => `${datum(a.datum)} – ${fmtZahl(a.stand, 0)}, nach dem Verlauf eher ${fmtZahl(a.eher, 0)}`).join(" · ")}. Vermutlich hat der Versorger geschätzt. Die Summe über mehrere Rechnungen stimmt trotzdem, nur die Aufteilung auf die Zeiträume davor und danach nicht. In den Auswertungen hier zählen sie nicht.</div>`;
+    // Prognose
+    if (p) {
+      const rb = p.rueckblick; const ein = p.einfach || {};
+      t += `<h3>Vorschau: Zählerstand</h3>${this._standVorschau(z, farbe, e)}${this._legende([["bisher", farbe], ["Prognose (gestrichelt) mit Spanne", farbe, true]])}`;
+      const monate = (z.monate || []).filter((m) => !m.laufend).slice(-12).map((m) => ({ label: monat(m.monat), ist: m.menge, tip: `<b>${monat(m.monat)}</b><br>${wort}: ${tg(m.menge)}<br>${herkunft(m.herkunft)}${m.kosten ? `<br>${geld(m.kosten)}` : ""}` }));
+      const lauf = (z.monate || []).find((m) => m.laufend);
+      p.monate.slice(0, lauf ? 13 : 12).forEach((m) => {
+        const ist = lauf && lauf.monat === m.monat ? lauf.menge : 0;
+        monate.push({ label: monat(m.monat), ist, soll: m.menge, unten: ist + m.unten, oben: ist + m.oben, tip: `<b>${monat(m.monat)}</b><br>${ist ? `bisher ${tg(ist)}<br>noch ≈ ${tg(m.menge)}` : `Prognose ≈ ${q(m.menge)}`}<br>Spanne ${q(ist + m.unten)} – ${q(ist + m.oben)}${m.kosten ? `<br>${geld(m.kosten)}` : ""}` });
+      });
+      t += `<h3>${wort} je Monat: Rückblick und Prognose</h3>${this._saeulenSpanne(monate, farbe)}${this._legende([["bisher", farbe], ["Prognose, Strich = Spanne", farbe, true]])}`;
+      const vgl = [{ name: "mittlere Monate", wert: p.zwoelf.menge, farbe }];
+      if (!leer(ein.winter)) vgl.push({ name: "nur Winter", wert: ein.winter, farbe: STATUS_FARBE.info });
+      if (!leer(ein.sommer)) vgl.push({ name: "nur Sommer", wert: ein.sommer, farbe: STATUS_FARBE.info });
+      if (!leer(ein.aus30)) vgl.push({ name: "letzte 30 Tage", wert: ein.aus30, farbe: STATUS_FARBE.info });
+      t += `<div class="zwei"><div class="karte"><h4>Prognose</h4><table class="fakten">
+        <tr><th>Ganzes Jahr ${p.jahr.jahr}</th><td><b>${q(p.jahr.menge)}</b>${p.jahr.kosten ? ` · ${geld(p.jahr.kosten)}` : ""}</td></tr>
+        <tr><th>Nächste 12 Monate</th><td><b>${q(p.zwoelf.menge)}</b> (${fmtZahl(p.zwoelf.unten, 0)} – ${fmtZahl(p.zwoelf.oben, 0)})${p.zwoelf.kosten ? ` · ${geld(p.zwoelf.kosten)}` : ""}</td></tr>
+        <tr><th>Ganzes Jahr ${p.naechstes_jahr.jahr}</th><td><b>${q(p.naechstes_jahr.menge)}</b> (${fmtZahl(p.naechstes_jahr.unten, 0)} – ${fmtZahl(p.naechstes_jahr.oben, 0)})${p.naechstes_jahr.kosten ? ` · ${geld(p.naechstes_jahr.kosten)}` : ""}</td></tr>
+        <tr><th>Stand am 31.12.${p.naechstes_jahr.jahr}</th><td>${q(p.naechstes_jahr.stand)}</td></tr>
+        ${Math.abs(p.niveau - 1) >= 0.03 ? `<tr><th>Zurzeit</th><td>${fmtZahl(Math.abs(p.niveau - 1) * 100, 0)} % ${p.niveau > 1 ? "über" : "unter"} dem Mittel dieser Jahreszeit</td></tr>` : ""}
+        ${rb ? `<tr><th>Probe</th><td>Vor einem Jahr hätte sie ${q(rb.prognose)} gesagt, es wurden ${q(rb.ist)} (${rb.abweichung > 0 ? "+" : "−"}${fmtZahl(Math.abs(rb.abweichung) * 100, 0)} %)</td></tr>` : ""}</table>${this._bereichWg(`zaehler:${name}:prognose`, `${Z.lang}: Prognose`)}</div>
+        <div class="karte"><h4>Warum mittlere Werte?</h4>${this._balkenH(vgl, { kurz: (v) => fmtZahl(v, 0), breiteName: 130, halb: true })}<div class="klein">Menge für 12 Monate in ${e}, je nachdem, womit man hochrechnet.</div></div></div>`;
+      if ((p.marken || []).length) t += `<div class="klein"><b>Nächste runde Stände:</b> ${p.marken.slice(0, 6).map((m) => `${fmtZahl(m.stand, 0)} etwa am ${datum(m.datum)}`).join(" · ")}</div>`;
+      t += this._tabelle(["Monat", "Menge", "von", "bis", "Stand am Ende", "Kosten"], p.monate.map((m) => [monat(m.monat) + (m.tage < 28 ? " (Rest)" : ""), fmtZahl(m.menge, 0), fmtZahl(m.unten, 0), fmtZahl(m.oben, 0), fmtZahl(m.stand, 0), leer(m.kosten) ? "–" : eur0(m.kosten)]));
+    }
+    // Mittlere Werte
+    if (z.mittel) {
+      const mj = z.mittel_jahr / 365;
+      t += `<h3>Mittlerer Tag je Kalendermonat</h3>${this._saeulenSpanne(z.mittel.map((m) => ({ label: MONATE[m.monat - 1], ist: m.mittel, unten: m.min, oben: m.max, tip: `<b>${MONATE[m.monat - 1]}</b><br>Mittel ${tg(m.mittel)} am Tag<br>${Object.entries(m.jahre).map(([j, v]) => `${j}: ${tg(v)}`).join("<br>") || "nach typischem Jahresverlauf"}` })), farbe, mj)}
+        <div class="klein">${echt ? "Neuere Jahre zählen mehr, der Strich reicht vom kleinsten zum größten Jahr." : "Typischer Jahresverlauf mit der Menge aus deinen Ablesungen – echte Monatswerte gibt es erst, wenn du öfter abliest."} Gestrichelt: Ø über das ganze Jahr, ${tg(mj)} am Tag${wasser && D.wasser?.personen ? ` (${fmtZahl(mj * 1000 / D.wasser.personen, 0)} l je Person)` : ""}.</div>`;
+      const sz = [["winter", "Winter (Nov–Feb)"], ["uebergang", "Übergang (Mär, Apr, Okt)"], ["sommer", "Sommer (Mai–Sep)"]].filter(([k]) => s[k]);
+      t += this._tabelle(["Jahreszeit", "Ø am Tag", "typischer Tag", "kleinster", "größter"], sz.map(([k, x]) => [x, fmtZahl(s[k].mittel, n1), fmtZahl(s[k].median, n1), leer(s[k].min) ? "–" : fmtZahl(s[k].min, n1), leer(s[k].max) ? "–" : fmtZahl(s[k].max, n1)]), true);
+    }
+    // Monate im Jahresvergleich
+    const js = [...new Set((z.monate || []).map((m) => m.monat.slice(0, 4)))].slice(-3);
+    if (echt && js.length > 1) {
+      const wert = (j, i) => (z.monate.find((m) => m.monat === `${j}-${String(i + 1).padStart(2, "0")}`) || {}).menge;
+      const stufe = ["44", "8c", ""].slice(-js.length);
+      t += `<h3>Monate im Jahresvergleich</h3>${this._saeulen({ labels: MONATE, gruppiert: true, kurz: (x) => fmtZahl(x, 0), lang: (x) => tg(x), reihen: js.map((j, k) => ({ name: j, farbe: farbe + stufe[k], werte: MONATE.map((_, i) => wert(j, i)) })) })}${this._legende(js.map((j, k) => [j, farbe + stufe[k]]))}`;
+    }
+    // Jahre nach Jahreszeit
+    const jj = z.jahre || [];
+    if (jj.length) t += `<h3>Jahre nach Jahreszeit</h3>${this._saeulen({ labels: jj.map((j) => String(j.jahr)), markiere: jj.findIndex((j) => j.laufend), kurz: (x) => fmtZahl(x, 0), lang: (x) => q(x), reihen: [
+      { name: "Winter", farbe: this._f("strom"), werte: jj.map((j) => j.winter) }, { name: "Übergang", farbe: this._f("wasser"), werte: jj.map((j) => j.uebergang) }, { name: "Sommer", farbe: this._f("pv"), werte: jj.map((j) => j.sommer) }], tipZusatz: (i) => `<br>${jj[i].tage} Tage, ${herkunft(jj[i].herkunft)}` })}${this._legende([["Winter", this._f("strom")], ["Übergang", this._f("wasser")], ["Sommer", this._f("pv")]])}
+      ${this._tabelle(["Jahr", e, "Ø am Tag", "Winter", "Übergang", "Sommer", "Kosten", "Herkunft"], jj.slice().reverse().map((j) => [`${j.jahr}${j.laufend ? " bisher" : j.voll ? "" : ` (${j.tage} Tage)`}`, fmtZahl(j.menge, 0), fmtZahl(j.pro_tag, n1), fmtZahl(j.winter, 0), fmtZahl(j.uebergang, 0), fmtZahl(j.sommer, 0), leer(j.kosten) ? "–" : eur0(j.kosten), esc(herkunft(j.herkunft))]))}`;
+    // Tageswerte – nur, wo es echte gibt
+    if (echt) {
+      t += `<h3>Jeder Tag</h3>${this._tageskarte(z, farbe, tg)}<div class="klein">Je kräftiger, desto mehr. Antippen zeigt den Wert.</div>`;
+      const st = new Date(`${z.tage.start}T00:00:00Z`).getTime(); const v = z.tage.werte; const punkte = [];
+      for (let i = 29; i < v.length; i += 5) { const f = v.slice(i - 29, i + 1); if (f.every((x) => !leer(x))) { const m = f.reduce((a, b) => a + b, 0) / 30; punkte.push({ datum: new Date(st + i * 864e5).toISOString().slice(0, 10), wert: m, ohnePunkt: punkte.length % 6 !== 0, text: `Ø ${tg(m)} am Tag (30 Tage)` }); } }
+      if (punkte.length > 3) t += `<h3>Gleitendes Mittel über 30 Tage</h3>${this._linien({ reihen: [{ name: wort, farbe, punkte }], minY: 0, hoehe: 200 })}<div class="klein">${e} am Tag</div>`;
+      if (z.wochentage) t += `<h3>Wochentage</h3>${this._saeulenSpanne(z.wochentage.map((x, i) => ({ label: TAGE[i], ist: x, tip: `<b>${TAGE[i]}</b><br>Ø ${tg(x)}` })), farbe, null, 170)}<div class="klein">Mittlerer Tag aus gemessenen Tagen der letzten 12 Monate.</div>`;
+      if (z.hoechste) t += `<h3>Höchste und niedrigste Tage</h3>${this._tabelle(["Rang", "Höchste", e, "Niedrigste", e], z.hoechste.map(([a, b], i) => [String(i + 1), datum(a), fmtZahl(b, 1), z.niedrigste?.[i] ? datum(z.niedrigste[i][0]) : "–", z.niedrigste?.[i] ? fmtZahl(z.niedrigste[i][1], 1) : "–"]))}`;
+    }
+    // Alle Stände
+    const QUELLE = { paperless: "Paperless", drive: "Synology Drive", mail: "Mail", hand: "von Hand", abrechnung: "aus der Abrechnung", home_assistant: "Home Assistant" };
+    const ART = { kunde: "selbst abgelesen", abgelesen: "abgelesen", geschaetzt: "vom Versorger geschätzt", berechnet: "aus Mengen berechnet" };
+    t += `<h3>Alle Ablesungen (${z.ablesungen.length})</h3>${this._tabelle(["Datum", `Stand (${e})`, "seit voriger", "Tage", "Ø am Tag", "Zähler", "Herkunft"], z.ablesungen.slice().reverse().map((a) => {
+      const dok = a.dokument; const quelle = esc(QUELLE[a.quelle] || a.quelle || "");
+      return [datum(a.datum), `${fmtZahl(a.stand, 0)}${a.auffaellig ? ' <span class="warn" title="passt nicht zum Verlauf">⚠</span>' : ""}`, leer(a.menge) ? "–" : fmtZahl(a.menge, 0), leer(a.tage) ? "–" : String(a.tage), leer(a.pro_tag) ? "–" : fmtZahl(a.pro_tag, n1), esc(a.nummer || ""), `${dok?.url ? `<a href="${esc(dok.url)}" target="_blank" rel="noopener">${quelle}</a>` : quelle}${ART[a.art] ? `, ${ART[a.art]}` : ""}${a.auffaellig === "passt_nicht" ? ", vermutlich geschätzt" : ""}${a.notiz ? ` <small>${esc(a.notiz)}</small>` : ""}${a.quelle === "hand" && a.id ? ` <a data-aktion="loeschen" data-dienst="zaehlerstand_eintragen" data-id="${esc(a.id)}">löschen</a>` : ""}`];
+    }), true)}`;
+    const ends = (z.monate || []).filter((m) => !leer(m.stand_ende));
+    if (ends.length) t += `<h3>Stand am Monatsende</h3>${this._tabelle(["Monat", `Stand (${e})`, "Menge", "Ø am Tag", "Kosten", "Herkunft"], ends.slice().reverse().map((m) => [`${monat(m.monat)}${m.laufend ? " bisher" : ""}`, fmtZahl(m.stand_ende, 0), fmtZahl(m.menge, wasser ? 1 : 0), fmtZahl(m.pro_tag, n1), leer(m.kosten) ? "–" : eur0(m.kosten), esc(herkunft(m.herkunft))]))}`;
+    if ((z.zaehler || []).length > 1) t += `<h3>Zähler</h3>${this._tabelle(["Nummer", "Ablesungen von", "bis", "erster Stand", "letzter Stand"], z.zaehler.slice().reverse().map((x) => [`${esc(x.nummer || "ohne Nummer")}${x.aktuell ? ' <span class="chip">eingebaut</span>' : ""}`, datum(x.von), datum(x.bis), fmtZahl(x.erster, 0), fmtZahl(x.letzter, 0)]), true)}`;
+    return t + eintragen;
   }
 
   // ------------------------------------------------------------------ Tab: Grundsteuer & Abgaben
@@ -4535,6 +4745,7 @@ class PebsStromWasserKarte extends HTMLElement {
       .achse { fill: var(--ink2); font-size: 11px; font-variant-numeric: tabular-nums; } .wert { fill: var(--ink); font-size: 11px; font-variant-numeric: tabular-nums; }
       .innen { fill: #fff; font-size: 11px; font-weight: 600; }
       .referenz { fill: none; stroke-width: 2; stroke-dasharray: 5 4; }
+      .spanne { stroke: var(--ink2); stroke-width: 1.2; }
       .ring { stroke: var(--flaeche); stroke-width: 2; }
       .legende { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; margin: 6px 0; color: var(--ink2); }
       .legende i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
@@ -4542,6 +4753,7 @@ class PebsStromWasserKarte extends HTMLElement {
       .tooltip i, .pebs-mk-inhalt i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
       section { margin-bottom: 10px; }
       details summary { cursor: pointer; color: var(--akzent); font-size: 12px; margin: 4px 0; }
+      details.tabelle { overflow-x: auto; }
       details.b-alle { margin-top: 2px; } details.b-alle > summary { margin: 2px 0; }
       table { border-collapse: collapse; width: 100%; font-size: 12px; } th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--rand); vertical-align: top; }
       td.zahl, th.zahl { text-align: right; font-variant-numeric: tabular-nums; }

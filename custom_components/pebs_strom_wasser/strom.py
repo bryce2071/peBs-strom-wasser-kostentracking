@@ -7,6 +7,7 @@ Schätzungen sind als solche markiert und nennen ihre Annahmen.
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import Any
 
 from .auslesen import zaehler_norm
@@ -77,19 +78,35 @@ def abrechnungen(belege: list[dict[str, Any]], hand: list[dict[str, Any]], spart
 
 # ---------------------------------------------------------------- Zählerstände
 
+def _maske(nummer: str | None) -> re.Pattern[str] | None:
+    """„1ABC00****5678“ → Muster für die vollständige Nummer."""
+    if not nummer or "*" not in nummer:
+        return None
+    return re.compile(".*".join(re.escape(zaehler_norm(t) or "") for t in re.split(r"\*+", nummer)))
+
+
 def zaehlerstaende(belege: list[dict[str, Any]], hand: list[dict[str, Any]], ha: dict[str, Any] | None,
                    einheit: str = "kWh", sparte: str = "strom") -> list[dict[str, Any]]:
     """Alle Stände einer Sparte, je Zähler in Reihen sortiert; Stände ohne Nummer werden passend zugeordnet."""
     roh: list[dict[str, Any]] = []
     for b in belege:
         for z in b.get("zaehler") or []:
+            # Zählwerk 2.8.0 (Einspeisung) sitzt im selben Zähler wie der Bezug – nie mischen
+            if (z.get("obis") == "2.8.0") != (sparte == "einspeisung"):
+                continue
             if z.get("einheit") == einheit and z.get("datum") and z.get("stand") is not None:
-                roh.append({"datum": z["datum"], "stand": float(z["stand"]), "zaehler": zaehler_norm(z.get("zaehler")),
-                            "nummer": z.get("zaehler"), "quelle": b.get("quelle"), "dokument": dokref(b)})
+                maske = "*" in str(z.get("zaehler") or "")  # Ableseportal zeigt nur einen Teil der Nummer
+                e = {"datum": z["datum"], "stand": float(z["stand"]),
+                     "zaehler": None if maske else zaehler_norm(z.get("zaehler")),
+                     "nummer": z.get("zaehler"), "quelle": b.get("quelle"), "dokument": dokref(b)}
+                if z.get("art"):
+                    e["art"] = z["art"]
+                roh.append(e)
     for h in hand:
         if h.get("sparte", "strom") == sparte and h.get("datum") and h.get("stand") is not None:
             roh.append({"datum": h["datum"], "stand": float(h["stand"]), "zaehler": zaehler_norm(h.get("zaehler")),
-                        "nummer": h.get("zaehler"), "quelle": "hand", "id": h.get("id")})
+                        "nummer": h.get("zaehler"), "quelle": "hand", "id": h.get("id"),
+                        **({"notiz": h["notiz"]} if h.get("notiz") else {})})
     if ha and ha.get("stand") is not None and ha.get("datum"):
         roh.append({"datum": ha["datum"], "stand": float(ha["stand"]), "zaehler": None, "nummer": None,
                     "quelle": "home_assistant", "entity": ha.get("entity")})
@@ -99,7 +116,10 @@ def zaehlerstaende(belege: list[dict[str, Any]], hand: list[dict[str, Any]], ha:
         reihen.setdefault(z["zaehler"], []).append(z)
     for z in [z for z in roh if not z["zaehler"]]:
         passend = None
+        muster = _maske(z.get("nummer"))
         for nr, r in reihen.items():
+            if muster and nr != "ohne_nummer" and not muster.fullmatch(nr):
+                continue
             frueher = [x for x in r if x["datum"] <= z["datum"]]
             if not frueher:
                 continue
@@ -114,6 +134,7 @@ def zaehlerstaende(belege: list[dict[str, Any]], hand: list[dict[str, Any]], ha:
     aus = []
     for nr, r in reihen.items():
         nummern = [x["nummer"] for x in r if x.get("nummer")]
+        nummern = [n for n in nummern if "*" not in n] or nummern
         anzeige = max(set(nummern), key=nummern.count) if nummern else None
         je_tag: dict[str, dict[str, Any]] = {}
         for z in r:

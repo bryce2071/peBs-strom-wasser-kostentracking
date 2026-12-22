@@ -46,7 +46,13 @@
   Krankenkassenleistungen – dort mitziehen) fragt `pebs_ordnerstruktur.ablageorte` nach den Ordnern der Themen in
   `const.DRIVE_THEMEN`; eingetragene Ordner kommen dazu, die eigene Namenssuche nur ohne beides.
   `quellen.webdav_liste` überspringt fehlende Ordner (`fehlend`) – Fehler erst, wenn keiner da ist.
-- Zählerstände aus Home Assistant nur als Differenz seit der letzten Ablesung verwenden (`strom.fortschreiben`), nie den absoluten Stand eines HA-Sensors – der misst oft einen anderen Zähler.
+- Zählerstände aus Home Assistant nur als Differenz seit der letzten Ablesung verwenden (`strom.fortschreiben`), nie den absoluten Stand eines HA-Sensors – der misst oft einen anderen Zähler. Ausnahme: `zaehler.py` (unten).
+- Zähler-Tabs ab 1.21.0: `zaehler.py` (ohne HA) baut aus Ablesungen, Rechnungen und Tagesständen aus HA
+  (`koordinator._zaehler_tage`, nur beim Holen) Tagesreihen für 1.8.0, 2.8.0 und Wasser; Ergebnis `zaehler` in `daten`,
+  Karte `_zaehlerTab`. Der absolute Sensorstand gilt nur, wenn er zu den Ablesungen passt (`GLEICH`), sonst nur der
+  Verlauf. Vergleichszähler (Smart Meter, `koordinator.VERGLEICH`) wird mit Sockel + Faktor angeglichen (`eichen`),
+  `verdaechtige` findet geschätzte Stände. Hochrechnen nur über `monatsmittel`/`prognose_rechnen`, nie linear aus
+  wenigen Monaten. Stände haben `obis` (2.8.0 kommt nie in die Bezugsreihe) und `art` (kunde, abgelesen, geschaetzt).
 - Die Karte bekommt das Ergebnis von `gesamt.berechnen` über den Dienst `daten`; neue Felder dort ergänzen und in der Karte mit `leer()`/`–` absichern.
 - Paperless-Übersicht (`koordinator._inventar`): nach Zeitplan höchstens alle 20 Stunden, beim Aktualisieren von Hand
   (Dienst `aktualisieren`, Knopf, Karte – `async_aktualisieren(..., uebersicht_neu=True)`, ab 1.14.0) immer, ebenso

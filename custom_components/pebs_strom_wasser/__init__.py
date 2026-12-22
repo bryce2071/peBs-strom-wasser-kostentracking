@@ -71,7 +71,7 @@ SCHEMA_TARIF = vol.Schema({
 SCHEMA_ZAEHLER = vol.Schema({
     vol.Optional("id"): cv.string, vol.Optional("loeschen"): cv.string,
     vol.Optional("sparte", default="strom"): vol.In(SPARTEN), vol.Optional("datum"): _TEXT,
-    vol.Optional("stand"): _ZAHL, vol.Optional("zaehler"): _TEXT,
+    vol.Optional("stand"): _ZAHL, vol.Optional("zaehler"): _TEXT, vol.Optional("notiz"): _TEXT,
 })
 SCHEMA_ABRECHNUNG = vol.Schema({
     vol.Optional("id"): cv.string, vol.Optional("loeschen"): cv.string,

@@ -58,6 +58,14 @@ def auswerten(belege: list[dict[str, Any]], eingaben: dict[str, Any], opt: dict[
         if personen:
             e["liter_person_tag"] = round(e["m3"] * 1000 / tage_ / personen)
         jahre.append(e)
+    # Vorjahresverbrauch laut Rechnung, wenn das Vorjahr selbst fehlt (ab 1.21.0)
+    for r in rech:
+        vor = int(r["bis"][:4]) - 1
+        if r.get("vorjahr_m3") and (r.get("tage") or 0) >= 300 and not any(x["jahr"] == vor for x in jahre):
+            e = {"jahr": vor, "m3": r["vorjahr_m3"], "quelle": "vorjahresangabe"}
+            if personen:
+                e["liter_person_tag"] = round(r["vorjahr_m3"] * 1000 / 365 / personen)
+            jahre.append(e)
     # Zählerstände (von Hand) ergänzen Jahre ohne Rechnung
     segs = segmente(staende, [], "m3")
     for j in je_jahr(segs, heute):

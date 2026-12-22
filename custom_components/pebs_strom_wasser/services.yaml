@@ -111,6 +111,9 @@ zaehlerstand_eintragen:
     zaehler:
       selector:
         text:
+    notiz:
+      selector:
+        text:
 abrechnung_eintragen:
   fields:
     id:

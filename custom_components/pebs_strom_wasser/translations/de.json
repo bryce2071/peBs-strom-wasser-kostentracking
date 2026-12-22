@@ -283,6 +283,10 @@
         "zaehler": {
           "name": "Zählernummer",
           "description": "Optional."
+        },
+        "notiz": {
+          "name": "Notiz",
+          "description": "Zum Beispiel, woher der Stand kommt."
         }
       }
     },

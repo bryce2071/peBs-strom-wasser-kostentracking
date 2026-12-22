@@ -336,17 +336,84 @@ def _vortag(iso_tag: str | None) -> str | None:
     return (dt.date.fromisoformat(iso_tag) - dt.timedelta(days=1)).isoformat()
 
 
+def ablesebestaetigung(t: str) -> list[dict[str, Any]]:
+    """Bestätigung eines Ableseportals: je Zählwerk Energieart, Zählernummer (teils mit *), OBIS-Kennzahl und Stand."""
+    tag = datum(_erstes(rf"Ablesedatum:?\s*({_D})", t))
+    if not tag:
+        return []
+    aus = []
+    for m in re.finditer(rf"Energieart:?\s*(Strom|Wasser)\s+Z[äa]hlernummer:?\s*([0-9A-Z*]{{3,20}})([^\n]*)\n\s*"
+                         r"Z[äa]hlerstand:?\s*(\d[\d.]*(?:,\d+)?)", t, _I):
+        z = {"datum": tag, "stand": zahl(m.group(4)), "zaehler": m.group(2), "art": "kunde",
+             "einheit": "m³" if m.group(1).lower() == "wasser" else "kWh"}
+        obis = _erstes(r"\b([12]\.8\.\d)\b", m.group(3))
+        if obis:
+            z["obis"] = obis
+        aus.append(z)
+    return aus
+
+
+def _staende_spalten(t: str) -> list[dict[str, Any]]:
+    """Wasserrechnung mit mehreren Zeiträumen nebeneinander (abgelesen bis Dezember, Rest des Jahres gerechnet)."""
+    m = re.search(rf"((?:{_D}\s*[-–]\s*{_D}\s+){{2,4}})[\s\S]{{0,200}}?Z[äa]hlerstand alt\s+((?:{_Z}\s*m³\s*){{2,4}})"
+                  rf"[\s\S]{{0,60}}?Z[äa]hlerstand neu\s+((?:{_Z}\s*m³\s*){{2,4}})", t, _I)
+    if not m:
+        return []
+    zeiten = re.findall(rf"({_D})\s*[-–]\s*({_D})", m.group(1))
+    alt, neu = ([zahl(x) for x in re.findall(rf"({_Z})\s*m³", g)] for g in (m.group(2), m.group(3)))
+    if not len(zeiten) == len(alt) == len(neu):
+        return []
+    nr = _erstes(r"Z[äa]hlernummer:?\s*([0-9A-Z]{5,16})", t)
+    aus = [{"datum": _vortag(datum(zeiten[0][0])), "stand": alt[0], "zaehler": nr, "einheit": "m³"}]
+    gerechnet = re.search(r"rechnerisch ermittelt", t[m.end():m.end() + 300], _I)
+    for i, (_, bis) in enumerate(zeiten):
+        z = {"datum": datum(bis), "stand": neu[i], "zaehler": nr, "einheit": "m³"}
+        if gerechnet:
+            z["art"] = "geschaetzt" if i == len(zeiten) - 1 else "abgelesen"
+        aus.append(z)
+    return aus
+
+
+def einspeise_staende(t: str) -> list[dict[str, Any]]:
+    """Stände des Zählwerks 2.8.0 aus einer Einspeiseabrechnung („Zeitraum, Stand alt, Stand neu, Differenz“)."""
+    t = re.sub(r"\bi?O\s?kWh", "0 kWh", t)
+    nr = _erstes(r"Z[äa]hlernummer:?\s*([0-9A-Z]{6,16})", t)
+    rechnerisch = _erstes(r"\*\s?(\d{2})\s+rechnerisch ermittelt", t)
+    aus: list[dict[str, Any]] = []
+    for m in re.finditer(rf"({_D})\s*[-–]\s*({_D})\s+({_Z})\s*kWh\s+({_Z})\s*kWh\s+({_Z})\s*kWh(?:\s+(\d{{2}})\s?\*)?", t):
+        von, bis = datum(m.group(1)), datum(m.group(2))
+        alt, neu, diff = zahl(m.group(3)), zahl(m.group(4)), zahl(m.group(5))
+        if not von or not bis or alt is None or neu is None or diff is None or abs(neu - alt - diff) > 1.5:
+            continue
+        ende = {"datum": bis, "stand": neu, "zaehler": nr, "einheit": "kWh", "obis": "2.8.0"}
+        if m.group(6):
+            ende["art"] = "geschaetzt" if m.group(6) == rechnerisch else "abgelesen"
+        if not any(z["datum"] == _vortag(von) for z in aus):
+            aus.append({"datum": _vortag(von), "stand": alt, "zaehler": nr, "einheit": "kWh", "obis": "2.8.0"})
+        aus.append(ende)
+    return aus
+
+
 def zaehlerstaende(t: str) -> list[dict[str, Any]]:
     """Zählerstände mit Datum: Tabellen (Zähler, Zeitraum, Anfangs-/Endstand), GWS-Blöcke, Portalansichten."""
     aus: list[dict[str, Any]] = []
+    ablesung = ablesebestaetigung(t)
+    if ablesung:
+        return ablesung
     for m in re.finditer(rf"\b([0-9A-Z]{{6,16}})\s+(?:Einfachtarif|ET|HT|Eintarif)\s+({_D})\s*[-–]?\s*({_D})\s+"
-                         rf"({_Z})(?:\s*kWh)?(?:\s*\(\d+\))?\s+({_Z})", t):
+                         rf"({_Z})(?:\s*kWh)?(?:\s*\(\d+\))?\s+({_Z})(?:\s+{_Z}\s+\d{{1,3}}\s+([AKSH])\b)?", t):
         nr = m.group(1)
         if not re.search(r"\d", nr):
             continue
         # Der Anfangsstand gilt zu Beginn des ersten Tags, also am Ende des Vortags
         aus.append({"datum": _vortag(datum(m.group(2))), "stand": zahl(m.group(4)), "zaehler": nr, "einheit": "kWh"})
-        aus.append({"datum": datum(m.group(3)), "stand": zahl(m.group(5)), "zaehler": nr, "einheit": "kWh"})
+        ende = {"datum": datum(m.group(3)), "stand": zahl(m.group(5)), "zaehler": nr, "einheit": "kWh"}
+        # Ableseart in der Tabelle: A Netzbetreiber/Versorger, K Kunde, S maschinelle Schätzung, H Hochrechnung
+        if m.group(6):
+            ende["art"] = {"A": "abgelesen", "K": "kunde"}.get(m.group(6), "geschaetzt")
+        aus.append(ende)
+    if not aus:
+        aus += _staende_spalten(t)
     if not aus:
         for einheit in ("kWh", "m³"):
             alt = _erstes(rf"Z[äa]hlerstand alt\s+({_Z})\s*{einheit}", t)
@@ -371,7 +438,7 @@ def zaehlerstaende(t: str) -> list[dict[str, Any]]:
     gesehen = set()
     eindeutig = []
     for z in aus:
-        schluessel = (z["datum"], z["stand"], z["einheit"])
+        schluessel = (z["datum"], z["stand"], z["einheit"], z.get("obis"))
         if z["datum"] and z["stand"] is not None and schluessel not in gesehen:
             gesehen.add(schluessel)
             eindeutig.append(z)
@@ -463,6 +530,9 @@ def wasser(t: str) -> dict[str, Any] | None:
         w["ergebnis"] = -guthaben
     elif nach:
         w["ergebnis"] = nach
+    vorjahr = _betrag(rf"Vorjahresverbrauch:?\s*({_Z})\s*m³", t)
+    if vorjahr:
+        w["vorjahr_m3"] = vorjahr
     nr = _erstes(r"Z[äa]hlernummer:?\s*([0-9A-Z]{4,16})", t)
     if nr:
         w["zaehler"] = nr
@@ -621,9 +691,14 @@ def beleg_lesen(dok: dict[str, Any]) -> dict[str, Any]:
         if v and (re.search(r"strom|kwh", tl) or b.get("lieferant")):
             b["vertrag"] = v
             b["arten"].append("vertrag")
-    if not e and not gasbeleg:
+    if e:
+        zs = einspeise_staende(text)
+        if zs:
+            b["zaehler"] = zs
+    elif not gasbeleg:
         zs = zaehlerstaende(text)
-        zs = [z for z in zs if z["einheit"] == "kWh"] if not w else zs
+        if not w and not ablesebestaetigung(text):
+            zs = [z for z in zs if z["einheit"] == "kWh"]
         if zs:
             b["zaehler"] = zs
             if not sparten:

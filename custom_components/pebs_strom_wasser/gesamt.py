@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import abgaben, auswertung, energie, markt, ordnung, statistik, strom, vorsorge, wasser, wissen
+from . import abgaben, auswertung, energie, markt, ordnung, statistik, strom, vorsorge, wasser, wissen, zaehler
 from .hilfen import d
 
 
@@ -36,6 +36,10 @@ def berechnen(k: dict[str, Any], daten: dict[str, Any], ha: dict[str, Any], spot
     s = strom.auswerten(belege, e, ha, heute, k.get("tz"))
     en = energie.auswerten(ha, belege, e, s["vertraege"], heute)
     w = wasser.auswerten(belege, e, opt, heute)
+    # Zähler 1.8.0, 2.8.0 und Wasser mit allen Ständen, Tageswerten und Prognose (ab 1.21.0)
+    zl = zaehler.alle(s, en.get("einspeisung") or {}, w,
+                      strom.zaehlerstaende(belege, e.get("zaehler") or [], None, "kWh", "einspeisung"), ha, heute,
+                      strom.preis_am)
     ein_jahr = None
     for j in reversed(en["einspeisung"]["jahre"]):
         if j.get("betrag") and j.get("quelle") in ("abrechnung", "geschaetzt"):
@@ -68,7 +72,8 @@ def berechnen(k: dict[str, Any], daten: dict[str, Any], ha: dict[str, Any], spot
                         for b in belege), key=lambda x: x.get("datum") or "", reverse=True)
     return {
         "version": version, "stand": stand, "heute": heute,
-        "kennzahlen": kz, "hinweise": hs, "fristen": fr, "strom": s, "energie": en, "wasser": w, "abgaben": ab,
+        "kennzahlen": kz, "hinweise": hs, "fristen": fr, "strom": s, "energie": en, "wasser": w, "zaehler": zl,
+        "abgaben": ab,
         "finanzguru": {"stand": export.get("stand"), "datei": str(export.get("pfad") or "").rsplit("/", 1)[-1],
                        "buchungen": export.get("anzahl"), "konten": [x.get("name") for x in export.get("konten") or []]}
         if export else None,
