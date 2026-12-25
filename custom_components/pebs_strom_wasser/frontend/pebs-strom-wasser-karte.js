@@ -5,7 +5,7 @@
  * Alle drei holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "1.21.1";
+const VERSION = "1.21.2";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const ASSISTENT = "pebs_assistent";
@@ -2815,6 +2815,7 @@ class PebsStromWasserKarte extends HTMLElement {
     const quelleDaten = "Die Daten kommen aus der Integration peBs Strom &amp; Wasser, die auch die Karte „Strom, Wasser &amp; Haus“ füllt – „Aktualisieren“ holt dort alles neu, für alle Karten.";
     if (this._karte === "vorsorge") {
       return this._hilfe("allgemein", "Wichtig zu wissen", [
+        "<b>Nach einem Neustart (neu in 1.21.2):</b> Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – ein paar Minuten danach ist alles aktuell. So hält das Einlesen den Start nicht auf.",
         "<b>Sachliche Übersicht mit Quellen</b> – keine Rechts- oder Steuerberatung. Freibeträge, Steuersätze und Fristen stehen mit Stand und Quelle in der Integration. Für Testament, Erbvertrag und Vollmachten lohnt ein Termin beim Notar oder einer Fachanwältin für Erbrecht.",
         "Vorsorge-Dokumente werden nur an Titel und Überschrift in Paperless-ngx und Synology Drive erkannt (in Drive z. B. im Ordner Recht &amp; Vorsorge, den peBs Ordnerstruktur nennt) – ihr Inhalt wird nie ausgewertet oder angezeigt. Die Integration liest nur und speichert keine Zugangsdaten.",
         "Liegt etwas nur auf Papier im Ordner, den Punkt von Hand als erledigt markieren und in der Notiz festhalten, wo es liegt.",
@@ -2826,6 +2827,7 @@ class PebsStromWasserKarte extends HTMLElement {
     }
     if (this._karte === "ordnung") {
       return this._hilfe("allgemein", "Wichtig zu wissen", [
+        "<b>Nach einem Neustart (neu in 1.21.2):</b> Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – ein paar Minuten danach ist alles aktuell. So hält das Einlesen den Start nicht auf.",
         "Gezählt werden nur die Metadaten in Paperless-ngx – Titel, Datum, Typ, Korrespondent und Tags –, einmal am Tag beim Abruf (Einstellung „Paperless-Ordnung auswerten“ von peBs Strom &amp; Wasser). Inhalte werden nicht gelesen; auch „Zugangsdaten als Dokument“ wird nur am Titel erkannt.",
         "In Paperless geändert wird nur auf deinen Knopfdruck: <b>Zusammenführen</b> fast gleicher Einträge, <b>Löschen</b> unbenutzter Tags und Typen, die <b>Aufträge an Claude</b> („Claude: Tags vergeben“ usw., ab 1.15) und <b>Von Hand zuordnen</b> (ab 1.16). Claude entscheidet dabei nur – eingetragen wird vom peBs Assistenten, geprüft: Tags nur dazu, nichts überschreiben. Die Dokumente unter einem Befund öffnen sich in Paperless.",
         quelleDaten,
@@ -2835,6 +2837,7 @@ class PebsStromWasserKarte extends HTMLElement {
       ]);
     }
     return this._hilfe("allgemein", "Wichtig zu wissen", [
+      "<b>Nach einem Neustart (neu in 1.21.2):</b> Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – ein paar Minuten danach ist alles aktuell. So hält das Einlesen den Start nicht auf.",
       "<b>Sachliche Übersicht mit Quellen</b> – keine Rechts-, Steuer- oder Energieberatung. Richtwerte, Tarife und Steuersätze stehen mit Stand und Quelle in der Integration.",
       "Die Zahlen kommen von selbst aus Rechnungen, Verträgen und Bescheiden in Paperless-ngx, Synology Drive und dem Mailpostfach, dazu die Zähler aus dem Energie-Dashboard und – falls vorhanden – der neueste Finanzguru-Export („laut Konto“). „Aktualisieren“ holt Dokumente, Mails und Preise sofort.",
       "Zählerstände aus Home Assistant zählen im Bereich Strom nur als Differenz seit der letzten Ablesung – welchen Zähler Home Assistant misst, spielt also keine Rolle. In den Zähler-Bereichen (1.8.0, 2.8.0, Wasserzähler) gilt der Stand des Sensors selbst, wenn er mit deinen Ablesungen übereinstimmt.",

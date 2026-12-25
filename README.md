@@ -14,6 +14,9 @@ calculator and a Paperless housekeeping report. German user interface. Not legal
 > Sachliche Übersicht mit Quellen – **keine Rechts-, Steuer- oder Energieberatung**. Richtwerte, Steuersätze und
 > Tarife stehen mit Stand und Quelle in `wissen.py`.
 
+> **Start von Home Assistant (ab 1.21.2):** Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – so hält das
+> Einlesen den Start nicht auf. Ein paar Minuten danach ist alles aktuell.
+
 ## Funktionen
 
 - **Strom:** Verträge mit Lieferant, Tarif, Arbeits- und Grundpreis, Bonus, Preisgarantie, Mindestlaufzeit,
