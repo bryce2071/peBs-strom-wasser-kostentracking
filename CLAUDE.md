@@ -690,3 +690,14 @@ In der Karte hinter dem Fragezeichen erklärt („Volle Breite“).
 - Hier: „Abschlag-Check“ (`_fuerDichAbschlag`: grün, wenn er passt; orange mit Sprung, solange der Hinweis `strom_abschlag_…` offen ist; sonst blau); „Laut Konto“, „Abbuchungen rund ums Haus“, „Gefundene Unterlagen“ (grün), „Erstattungen laut Konto“ (blau: eigener Anteil); Wasser „Kosten laut Konto“ (`_fuerDichWasser`: blau, wenn Jahre ohne Abrechnung fehlen).
 - `frage` nur, wenn es wirklich einen offenen Eintrag gibt – sonst entsteht eine Aufforderung ohne Ziel. Der Kasten zählt in
   keiner orangen Zahl mit.
+
+## Reiterleiste halten (ab 2.12.1, gemeinsamer Baustein `PebsReiter`)
+
+- Anlass (2.1.2027, zuerst in peBs Kontoauszüge 1.69.1 aufgefallen): Passt die Reiterleiste `.tabs` nicht ins Bild, sprang sie bei jedem
+  Neuzeichnen an den Anfang zurück, der angetippte Reiter war nicht mehr zu sehen.
+- `PebsReiter` steht vor „✕ zum Leeren“ und ist in allen Karten damit gleich – Änderungen überall mitziehen. Eingebunden mit
+  `PebsReiter.anbinden(this.shadowRoot)` nach `PebsLeeren.anbinden(…)`. Er merkt sich, wie weit die Leiste gerollt ist, setzt das vor dem
+  nächsten Bild wieder ein und rollt nach einem Reiterwechsel nur so weit, dass der gewählte ganz zu sehen ist. Die alte eigene Lösung in `_render` ist entfallen: Sie griff nie, weil `ha-card` beim Zeichnen noch keine Breite hat.
+- Der gewählte Reiter muss `an`, `aktiv` oder `aria-selected="true"` tragen. Karten, deren Leiste beim Neuzeichnen dasselbe Element bleibt
+  (BVB, FRITZ!Box, Kaufwünsche), brauchen ihn nicht. Kontoauszüge hat dafür `_reiterHalten`.
+- Geprüft am 2.1.2027 im Test-Browser (echtes Chrome, leere Inhalte, 360, 390 und 820 px breit), nicht auf einem echten Gerät.

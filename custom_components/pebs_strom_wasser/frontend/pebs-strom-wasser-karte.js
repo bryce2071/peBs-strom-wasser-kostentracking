@@ -5,7 +5,7 @@
  * Beide holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "2.12.0";
+const VERSION = "2.12.1";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
@@ -1815,6 +1815,49 @@ PebsFuerDich.ARTEN = { nichts: "mdi:check-circle-outline", kann: "mdi:pencil-out
 PebsFuerDich.gebunden = new WeakSet();
 // ------------------------------------------------------------------ Ende „Für dich“
 
+// ------------------------------------------------------------------ Reiterleiste halten (gleich in allen peBs-Karten damit)
+// Passt die Reiterleiste nicht ganz ins Bild, rollt sie waagerecht. Zeichnet die Karte alles neu, ist die Leiste ein neues
+// Element und stünde wieder am Anfang – der gerade angetippte Reiter wäre nicht mehr zu sehen. Der Baustein merkt sich, wie
+// weit sie gerollt ist, und setzt das vor dem nächsten Bild wieder ein. Nach einem Wechsel des Reiters (auch durch einen
+// Sprung) rollt er nur so weit, dass der gewählte ganz zu sehen ist.
+// Einbinden: PebsReiter.anbinden(this.shadowRoot) direkt nach attachShadow; mehrfaches Anbinden schadet nicht.
+const PebsReiter = {
+  gebunden: new WeakSet(),
+
+  anbinden(wurzel, auswahl = ".tabs") {
+    if (!wurzel || PebsReiter.gebunden.has(wurzel) || typeof MutationObserver === "undefined" || typeof wurzel.addEventListener !== "function") return;
+    PebsReiter.gebunden.add(wurzel);
+    let leiste = null; // die Leiste, die gerade im Bild ist
+    let links = 0; // wie weit sie gerollt ist
+    let reiter = ""; // der gewählte Reiter
+    let bild = 0;
+    const halten = (nochmal = true) => {
+      const l = wurzel.querySelector(auswahl);
+      if (!l) return;
+      const an = l.querySelector('.an, .aktiv, [aria-selected="true"]');
+      const name = an ? an.dataset.tab || an.dataset.wert || an.dataset.aktion || an.textContent : "";
+      if (l === leiste && name === reiter) return;
+      if (!l.clientWidth) { // ha-card zeigt ihren Inhalt erst im nächsten Schritt
+        if (nochmal && !bild) bild = requestAnimationFrame(() => { bild = 0; halten(false); });
+        return;
+      }
+      if (l !== leiste) { leiste = l; l.scrollLeft = links; }
+      if (name !== reiter) {
+        reiter = name;
+        const r = l.getBoundingClientRect(), a = an?.getBoundingClientRect();
+        if (a && a.left < r.left + 12) l.scrollLeft -= r.left + 12 - a.left;
+        else if (a && a.right > r.right - 12) l.scrollLeft += a.right - r.right + 12;
+      }
+      links = l.scrollLeft;
+    };
+    try {
+      wurzel.addEventListener("scroll", (ev) => { if (ev.target === leiste) links = leiste.scrollLeft; }, { passive: true, capture: true });
+      new MutationObserver(() => halten()).observe(wurzel, { childList: true, subtree: true });
+    } catch (_e) { /* Tests ohne echtes DOM: ohne Halt */ }
+  },
+};
+// ------------------------------------------------------------------ Ende „Reiterleiste halten“
+
 // ------------------------------------------------------------------ ✕ zum Leeren (gleich in allen peBs-Karten)
 // Jedes Eingabe- und Suchfeld (Text, Zahl, Suche, E-Mail, Telefon, Passwort, mehrzeilig) zeigt rechts ein ✕, sobald etwas
 // drinsteht: in Suchfeldern immer, in den anderen Feldern, solange man darin schreibt (am Rechner auch beim Darüberfahren).
@@ -3618,6 +3661,7 @@ class PebsStromWasserKarte extends HTMLElement {
     PebsPosition.anbinden(this.shadowRoot);
     this._mk = new PebsMarkieren(this.shadowRoot, { tips: ".tooltip" });
     PebsLeeren.anbinden(this.shadowRoot); // ✕ zum Leeren in allen Eingabe- und Suchfeldern
+    PebsReiter.anbinden(this.shadowRoot); // Reiterleiste bleibt beim Neuzeichnen, wo sie ist
     PebsFuerDich.anbinden(this.shadowRoot); // Kasten „Für dich“ unter Abschnitten, die nur etwas auflisten
     PebsAuswahl.anbinden(this.shadowRoot, "select.st-wahl"); // Zustand als helles Feld mit Liste
     PebsAz.anbinden(this.shadowRoot); // Auswahllisten von A bis Z
@@ -3819,9 +3863,6 @@ class PebsStromWasserKarte extends HTMLElement {
     PebsEinblenden.fuer(this).zeichnen(); // Aufgeklapptes an Ort und Stelle, vor dem Anbinden der Klicks
     this._verdrahten();
     this._meldungZeigen();
-    // Bei vielen Tabs auf dem Handy: der gewählte bleibt im Bild
-    const an = this.shadowRoot.querySelector(".tab.an"); const nav = an?.parentElement;
-    if (nav && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = an.offsetLeft - nav.offsetLeft - (nav.clientWidth - an.offsetWidth) / 2;
   }
 
   /* Zeile mit Fragezeichen und Zahnrad über der Karte (Baustein PebsLeiste, ab 2.2.0): Die Erklärungen stehen nur noch
@@ -3940,7 +3981,7 @@ class PebsStromWasserKarte extends HTMLElement {
       "Jeder Hinweis hat eine Quelle und lässt sich als erledigt, ignoriert oder mit Notiz beantworten. Alle Fristen stehen auch im Kalender „peBs Strom &amp; Wasser Fristen“.",
       ...bedienung,
       weitergeben("Unter jedem Hinweis, dem Stromvertrag und der Prognose, der Schlussrechnung, „Fest oder dynamisch?“, dem Ergebnis, den Angeboten und dem dynamischen Tarif im Tarif-Check, jeder Grundsteuer und jeder Frist"),
-      "<b>Ansicht bleibt stehen (neu in 1.18):</b> Was du antippst, bleibt an seiner Stelle auf dem Bildschirm – auch wenn die Karte neu zeichnet oder kurz lädt. Verschwindet es (etwa weil es erledigt ist), rückt das Nächste an seinen Platz. Aufgeklapptes rollt nur so weit ins Bild, dass sein Anfang zu sehen ist – nie mehr von selbst ganz nach oben. Sobald du selbst rollst, hält die Karte nichts mehr fest.",
+      "<b>Ansicht bleibt stehen (neu in 1.18):</b> Was du antippst, bleibt an seiner Stelle auf dem Bildschirm – auch wenn die Karte neu zeichnet oder kurz lädt. Verschwindet es (etwa weil es erledigt ist), rückt das Nächste an seinen Platz. Aufgeklapptes rollt nur so weit ins Bild, dass sein Anfang zu sehen ist – nie mehr von selbst ganz nach oben. Sobald du selbst rollst, hält die Karte nichts mehr fest. <b>Neu in 2.12.1:</b> Passt die Leiste mit den Reitern nicht ganz ins Bild, bleibt auch sie, wo du sie hingeschoben hast – vorher sprang sie beim Antippen an den Anfang zurück.",
     ]);
   }
 
