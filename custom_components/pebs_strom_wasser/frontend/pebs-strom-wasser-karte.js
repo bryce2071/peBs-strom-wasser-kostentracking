@@ -5,7 +5,7 @@
  * Beide holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "2.11.1";
+const VERSION = "2.12.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
@@ -1774,6 +1774,46 @@ PebsAuswahl.CSS = `
   button.pebs-aw-zeile[disabled] { opacity:.5; cursor:default; }
   .pebs-aw-gruppe { font-size:.72rem; letter-spacing:.04em; text-transform:uppercase; color:var(--secondary-text-color, #727272); padding:8px 8px 3px; }
 `;
+
+// ------------------------------------------------------------------ „Für dich“ (gleich in allen peBs-Karten)
+// Kasten unter jedem Abschnitt, der nur etwas auflistet: Was heißt das für mich? Drei Arten: „nichts“ = nichts zu tun
+// (grün), „kann“ = freiwillig (blau), „frage“ = wartet auf eine Antwort (orange, immer mit dem Weg dorthin). Davor steht
+// im Abschnitt ein Satz, was die Liste zeigt und woher sie kommt.
+// Einbinden: PebsFuerDich.anbinden(shadowRoot); im HTML: PebsFuerDich.html("nichts", "Nichts zu tun. …") – der Text ist
+// fertiges HTML, Namen aus Daten vorher mit esc() sichern.
+class PebsFuerDich {
+  static html(art, text) {
+    const a = PebsFuerDich.ARTEN[art] ? art : "nichts";
+    return `<div class="pebs-fd ${a}"><ha-icon icon="${PebsFuerDich.ARTEN[a]}"></ha-icon><div><b>Für dich:</b> ${text}</div></div>`;
+  }
+
+  static anbinden(wurzel) {
+    if (!wurzel || PebsFuerDich.gebunden.has(wurzel)) return;
+    PebsFuerDich.gebunden.add(wurzel);
+    try {
+      const blatt = new CSSStyleSheet();
+      blatt.replaceSync(PebsFuerDich.stil());
+      wurzel.adoptedStyleSheets = [...(wurzel.adoptedStyleSheets || []), blatt];
+    } catch (e) {
+      // ältere Browser oder Tests ohne echtes DOM: der Text steht da, nur ohne Farbe
+    }
+  }
+
+  static stil() {
+    return `
+      .pebs-fd { display: flex; gap: 7px; align-items: flex-start; margin: 8px 0; padding: 6px 9px; border-radius: 8px; font-size: 13px; line-height: 1.45; color: var(--primary-text-color); background: rgba(67, 160, 71, .12); }
+      .pebs-fd > ha-icon { --mdc-icon-size: 17px; flex: none; margin-top: 1px; color: #43a047; }
+      .pebs-fd > div { min-width: 0; overflow-wrap: anywhere; }
+      .pebs-fd.kann { background: rgba(30, 136, 229, .12); }
+      .pebs-fd.kann > ha-icon { color: #1e88e5; }
+      .pebs-fd.frage { background: rgba(251, 140, 0, .15); }
+      .pebs-fd.frage > ha-icon { color: #fb8c00; }
+    `;
+  }
+}
+PebsFuerDich.ARTEN = { nichts: "mdi:check-circle-outline", kann: "mdi:pencil-outline", frage: "mdi:help-circle-outline" };
+PebsFuerDich.gebunden = new WeakSet();
+// ------------------------------------------------------------------ Ende „Für dich“
 
 // ------------------------------------------------------------------ ✕ zum Leeren (gleich in allen peBs-Karten)
 // Jedes Eingabe- und Suchfeld (Text, Zahl, Suche, E-Mail, Telefon, Passwort, mehrzeilig) zeigt rechts ein ✕, sobald etwas
@@ -3578,6 +3618,7 @@ class PebsStromWasserKarte extends HTMLElement {
     PebsPosition.anbinden(this.shadowRoot);
     this._mk = new PebsMarkieren(this.shadowRoot, { tips: ".tooltip" });
     PebsLeeren.anbinden(this.shadowRoot); // ✕ zum Leeren in allen Eingabe- und Suchfeldern
+    PebsFuerDich.anbinden(this.shadowRoot); // Kasten „Für dich“ unter Abschnitten, die nur etwas auflisten
     PebsAuswahl.anbinden(this.shadowRoot, "select.st-wahl"); // Zustand als helles Feld mit Liste
     PebsAz.anbinden(this.shadowRoot); // Auswahllisten von A bis Z
     PebsKlappen.anbinden(this.shadowRoot); // Doppelpfeil und Zeile „Zuklappen“ an allem Aufklappbaren
@@ -3842,6 +3883,7 @@ class PebsStromWasserKarte extends HTMLElement {
   _hilfeAllgemein() {
     // Bedienung – gleich in beiden Karten
     const bedienung = [
+      "<b>Kasten „Für dich“ (neu in 2.12):</b> Unter Abschnitten, die nur etwas auflisten, steht jetzt, was das für dich heißt. <b>Grün</b>: nichts zu tun. <b>Blau</b>: freiwillig, wenn du magst. <b>Orange</b>: Hier wartet eine Antwort von dir – mit dem Weg dorthin.",
       "<b>Sprung in den Berater – und genau dorthin zurück (neu mit peBs Assistent 1.126):</b> „Im Berater entscheiden“ und „Im Berater ansehen“ landen genau beim betroffenen Eintrag – auch wenn er dort schon zurückgestellt oder erledigt ist. Er ist umrandet und steht oben im Bild. „Zurück zu …“ und die Zurück-Geste führen in denselben Reiter an dieselbe Stelle – mit allem, was dort aufgeklappt, gefiltert oder gesucht war. Ist der Eintrag im Berater inzwischen erledigt oder zurückgestellt, geht es hier beim nächsten weiter. Gemerkt wird das nur auf diesem Gerät.",
       "<b>Fragezeichen und Zahnrad (neu in 2.2):</b> Alle Erklärungen stehen jetzt hinter dem <b>Fragezeichen</b> rechts über der Karte – zuerst die zum gerade offenen Reiter, darunter die allgemeinen. Hinter dem <b>Zahnrad</b> daneben stehen die Einstellungen des Tarif-Checks (früher unten im Reiter „Tarif-Check“) und die Schalter „Im Menü mitzählen“. Beide Bereiche schließt du oben oder unten an der farbigen Zeile.",
       "<b>Auf- und Zuklappen (neu in 2.2):</b> Jede aufklappbare Zeile zeigt rechts einen Doppelpfeil und reagiert auf ganzer Breite. Ist sie offen, steht an ihrem Ende die Zeile „Zuklappen“. Neu in 2.10: Kacheln, „Zum Tarif-Check“ und andere Verweise zeigen ihren Inhalt gleich darunter, ohne Sprung in einen anderen Reiter.",
@@ -4723,7 +4765,7 @@ class PebsStromWasserKarte extends HTMLElement {
           ${p.steuer2027 ? `<tr><th>Ab 01.01.2027</th><td>Arbeitspreis ≈ ${ct(p.steuer2027.ap_neu_ct)} (Stromsteuer), spart ≈ ${eur0(p.steuer2027.ersparnis_jahr)}/Jahr</td></tr>` : ""}
           ${s.vergleich?.grundversorgung ? `<tr><th>Zum Vergleich</th><td>${esc(s.vergleich.grundversorgung.name)}: ${eur0(s.vergleich.grundversorgung.kosten_jahr)} ${s.vergleich.grundversorgung.stand ? ` <small>(Stand ${esc(s.vergleich.grundversorgung.stand)})</small>` : ""}</td></tr>` : ""}
         </table>
-        ${ab ? `<h4>Abschlag-Check</h4>${this._balkenH([{ name: "Abschläge im Jahr", wert: ab.jahr, farbe: this._f("strom") }, { name: "Erwartete Kosten", wert: ab.soll_jahr, farbe: this._f("einspeisung") }].concat(ab.empfehlung_jahr ? [{ name: "Empfehlung Versorger", wert: ab.empfehlung_jahr, farbe: STATUS_FARBE.hoch }] : []), { breiteName: 150, halb: true })}<div class="klein">${{ passt: "Der Abschlag passt.", zu_hoch: `Etwa ${eur0(ab.differenz_jahr)} im Jahr zu viel – kommt mit der Jahresrechnung zurück.`, zu_niedrig: `Etwa ${eur0(-ab.differenz_jahr)} Nachzahlung zu erwarten.` }[ab.bewertung]}${ab.bonus_separat ? ` Der Bonus (${eur0(ab.bonus_separat.betrag)}) wird separat ausgezahlt.` : ""}</div>` : ""}${this._bereichWg("strom:prognose", "Strom: Prognose für ein Jahr")}</div></div>`;
+        ${ab ? `<h4>Abschlag-Check</h4>${this._balkenH([{ name: "Abschläge im Jahr", wert: ab.jahr, farbe: this._f("strom") }, { name: "Erwartete Kosten", wert: ab.soll_jahr, farbe: this._f("einspeisung") }].concat(ab.empfehlung_jahr ? [{ name: "Empfehlung Versorger", wert: ab.empfehlung_jahr, farbe: STATUS_FARBE.hoch }] : []), { breiteName: 150, halb: true })}<div class="klein">${{ passt: "Der Abschlag passt.", zu_hoch: `Etwa ${eur0(ab.differenz_jahr)} im Jahr zu viel – kommt mit der Jahresrechnung zurück.`, zu_niedrig: `Etwa ${eur0(-ab.differenz_jahr)} Nachzahlung zu erwarten.` }[ab.bewertung]}${ab.bonus_separat ? ` Der Bonus (${eur0(ab.bonus_separat.betrag)}) wird separat ausgezahlt.` : ""}</div>${this._fuerDichAbschlag(ab)}` : ""}${this._bereichWg("strom:prognose", "Strom: Prognose für ein Jahr")}</div></div>`;
     } else teil += `<div class="leer klein">Kein laufender Vertrag erkannt – Vertragsbestätigung in Paperless ablegen oder unten von Hand eintragen.</div>`;
     for (const sr of s.schlussrechnungen || []) {
       teil += `<div class="hinweis"><b>Schlussrechnung ${esc(sr.lieferant)}:</b> Lieferende ${datum(sr.lieferende)}, fällig bis ${datum(sr.frist)}${sr.ueberfaellig ? " – <span class=\"warn\">überfällig</span>" : ""}.${sr.ergebnis !== null && sr.ergebnis !== undefined ? ` Schätzung: ${kwh(sr.kwh)} kosten ≈ ${eur0(sr.kosten)}, gezahlt ${eur0(sr.abschlaege)} → <b>${sr.ergebnis < 0 ? `≈ ${eur0(-sr.ergebnis)} Guthaben` : `≈ ${eur0(sr.ergebnis)} Nachzahlung`}</b>.` : ""} ${esc(sr.hinweis || "")}${this._bereichWg(`strom:schluss:${sr.lieferant}:${sr.lieferende}`, `Schlussrechnung ${sr.lieferant}`, ".hinweis")}</div>`;
@@ -4779,7 +4821,7 @@ class PebsStromWasserKarte extends HTMLElement {
     if (rech.length) teil += `<h3>Abrechnungen</h3>${this._tabelle(["Zeitraum", "Lieferant", "kWh", "Betrag", "ct/kWh", "Ergebnis", "Dokument"], rech.slice().reverse().map((r) => [`${datum(r.von)} – ${datum(r.bis)}${r.schluss ? " (Schluss)" : ""}${r.korrigiert ? " <small>(korrigierte Fassung)</small>" : ""}`, esc(r.lieferant || ""), fmtZahl(r.kwh || 0, 0), eur(r.brutto), r.ct_effektiv ? fmtZahl(r.ct_effektiv, 2) : "–", r.ergebnis ? (r.ergebnis < 0 ? `<span class="runter">${eur(-r.ergebnis)} Guthaben</span>` : `<span class="rauf">${eur(r.ergebnis)}</span>`) : "–", (r.dokumente || []).map((x) => (x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener"${pebsPaperless(x.url, x.titel)}>öffnen</a>` : esc(x.quelle || ""))).join(" ")]))}`;
     const ko = s.konto;
     if (ko && (ko.anbieter || []).length) {
-      teil += `<h3>Laut Konto (Finanzguru-Export)</h3>${this._tabelle(["Anbieter", "Zeitraum", "Abschlag", "Abschläge"], ko.anbieter.slice().reverse().map((a) => [`${esc(a.name)}${a.name === ko.aktuell ? ' <span class="chip">aktuell</span>' : ""}`, `${datum(a.von)} – ${datum(a.bis)}`, a.abschlag ? eur(a.abschlag) : "–", String(a.abschlaege || 0)]))}
+      teil += `<h3>Laut Konto (Finanzguru-Export)</h3><div class="klein">Was vom Konto wirklich an deine Stromanbieter ging, aus dem Export von Finanzguru.</div>${PebsFuerDich.html("nichts", "Nichts zu tun. So kannst du vergleichen, ob Abschläge und Nachzahlungen zu den Rechnungen oben passen.")}${this._tabelle(["Anbieter", "Zeitraum", "Abschlag", "Abschläge"], ko.anbieter.slice().reverse().map((a) => [`${esc(a.name)}${a.name === ko.aktuell ? ' <span class="chip">aktuell</span>' : ""}`, `${datum(a.von)} – ${datum(a.bis)}`, a.abschlag ? eur(a.abschlag) : "–", String(a.abschlaege || 0)]))}
         ${Object.keys(ko.gezahlt || {}).length ? `<div class="klein">Gezahlt je Kalenderjahr: ${Object.entries(ko.gezahlt).map(([j, v]) => `${j}: ${eur0(v)}`).join(" · ")}</div>` : ""}
         ${(ko.abrechnungen || []).length ? this._tabelle(["Datum", "Anbieter", "Abrechnung", "Text"], ko.abrechnungen.slice().reverse().map((a) => [datum(a.datum), esc(a.anbieter), a.betrag < 0 ? `<span class="runter">${eur(-a.betrag)} Guthaben</span>` : `<span class="rauf">${eur(a.betrag)} Nachzahlung</span>`, esc(a.text || "")])) : ""}`;
     }
@@ -5117,7 +5159,7 @@ class PebsStromWasserKarte extends HTMLElement {
     }
     const wk = w.konto;
     if (wk && ((wk.jahre || []).length || wk.abschlag)) {
-      teil += `<h3>Kosten laut Konto (Finanzguru-Export)</h3>${(wk.jahre || []).length ? this._tabelle(["Jahr", "Abschläge", "Abrechnung", "Kosten"], wk.jahre.slice().reverse().map((j) => [String(j.jahr), eur(j.abschlaege), j.abrechnung < 0 ? `<span class="runter">${eur(-j.abrechnung)} Guthaben</span>` : `<span class="rauf">${eur(j.abrechnung)} Nachzahlung</span>`, eur0(j.kosten)])) : ""}
+      teil += `<h3>Kosten laut Konto (Finanzguru-Export)</h3>${this._fuerDichWasser(w)}${(wk.jahre || []).length ? this._tabelle(["Jahr", "Abschläge", "Abrechnung", "Kosten"], wk.jahre.slice().reverse().map((j) => [String(j.jahr), eur(j.abschlaege), j.abrechnung < 0 ? `<span class="runter">${eur(-j.abrechnung)} Guthaben</span>` : `<span class="rauf">${eur(j.abrechnung)} Nachzahlung</span>`, eur0(j.kosten)])) : ""}
         <div class="klein">${wk.abschlag ? `Aktueller Abschlag ${eur(wk.abschlag)} im Monat seit ${datum(wk.abschlag_seit)}${wk.aktuell ? ` (${esc(wk.aktuell)})` : ""}. ` : ""}Kosten = Abschläge des Jahres plus Nachzahlung bzw. minus Guthaben aus der Abrechnung Anfang des Folgejahres. Die Kubikmeter stehen nur in der Rechnung.</div>`;
     }
     teil += `<h3>Garten- und Poolwasser absetzen</h3><p class="klein">Wasser, das nicht in den Kanal fließt, kostet über einen geeichten Zwischenzähler keine Schmutzwassergebühr (${eur(t.schmutz_m3)}/m³).</p>
@@ -5327,7 +5369,7 @@ class PebsStromWasserKarte extends HTMLElement {
         <label>Hebesatz (%)<input name="hebesatz" inputmode="decimal"></label><label>Eigener Anteil (z. B. 0,25)<input name="anteil" inputmode="decimal"></label>
         <div class="knoepfe"><button class="knopf" type="submit">Speichern</button></div></form></details>`;
     const erst = g.erstattungen || [];
-    if (erst.length) teil += `<h3>Erstattungen laut Konto</h3>${this._tabelle(["Datum", "Von", "Betrag", "Verwendungszweck"], erst.slice().reverse().map((e) => [datum(e.datum), esc(e.von || ""), eur(e.betrag), esc(e.zweck || "")]))}<div class="klein">Je Jahr: ${Object.entries(g.erstattungen_jahre || {}).map(([j, v]) => `${j}: ${eur(v)}`).join(" · ")}. Trägt jemand dauerhaft einen Teil, oben beim Objekt den eigenen Anteil eintragen.</div>`;
+    if (erst.length) teil += `<h3>Erstattungen laut Konto</h3><div class="klein">Geld, das im Konto als Erstattung zur Grundsteuer einging.</div>${PebsFuerDich.html("kann", "Nur wenn dir jemand dauerhaft einen Teil der Grundsteuer zahlt: Trage oben beim Objekt deinen eigenen Anteil ein, dann rechnet die Karte nur mit deinem Teil.")}${this._tabelle(["Datum", "Von", "Betrag", "Verwendungszweck"], erst.slice().reverse().map((e) => [datum(e.datum), esc(e.von || ""), eur(e.betrag), esc(e.zweck || "")]))}<div class="klein">Je Jahr: ${Object.entries(g.erstattungen_jahre || {}).map(([j, v]) => `${j}: ${eur(v)}`).join(" · ")}.</div>`;
     teil += `<h3>So wird die Grundsteuer in Baden-Württemberg berechnet</h3><div class="schritte">${(d.texte?.grundsteuer_schritte || []).map((s) => `<div class="schritt"><b>${esc(s.titel)}</b><p>${esc(s.text)}</p></div>`).join("")}</div>`;
     const r = g.rechner || {};
     teil += `<h3>Grundsteuer-Rechner</h3><form class="formular" data-rechner="grundsteuer">
@@ -5339,10 +5381,27 @@ class PebsStromWasserKarte extends HTMLElement {
       <h3>Darauf achten</h3><ul class="tipps">${(d.texte?.grundsteuer_tipps || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
       ${this._quellen(["fa_bw_grundsteuer", "bfh_bw", "grstg_28"].map((q) => d.quellen?.[q]).filter(Boolean))}`;
     const fg = (a.finanzguru || []).filter((p) => !p.veraltet && p.haus);
-    if (fg.length) teil += `<h3>Abbuchungen rund ums Haus (Finanzguru)</h3>${this._tabelle(["Posten", "Rhythmus", "fällig", "Betrag", "im Jahr"], fg.map((p) => [esc(p.name), esc(p.rhythmus), esc(p.tag), eur(p.betrag), eur0(p.jahr)]))}<div class="klein">${a.finanzguru_quelle === "export" ? `Aus dem Finanzguru-Export vom ${datum(fg[0]?.gesehen)} – die zuletzt abgebuchten Beträge.` : `Aus den monatlichen Vorschau-Mails von Finanzguru (zuletzt ${datum(fg[0]?.gesehen)}).`}</div>`;
+    if (fg.length) teil += `<h3>Abbuchungen rund ums Haus (Finanzguru)</h3><div class="klein">Was regelmäßig fürs Haus vom Konto abgeht, und wann.</div>${PebsFuerDich.html("nichts", "Nichts zu tun, die Liste ist nur zum Nachsehen. Kommt dir ein Betrag falsch vor, findest du die einzelnen Buchungen in „peBs Kontoauszüge“.")}${this._tabelle(["Posten", "Rhythmus", "fällig", "Betrag", "im Jahr"], fg.map((p) => [esc(p.name), esc(p.rhythmus), esc(p.tag), eur(p.betrag), eur0(p.jahr)]))}<div class="klein">${a.finanzguru_quelle === "export" ? `Aus dem Finanzguru-Export vom ${datum(fg[0]?.gesehen)} – die zuletzt abgebuchten Beträge.` : `Aus den monatlichen Vorschau-Mails von Finanzguru (zuletzt ${datum(fg[0]?.gesehen)}).`}</div>`;
     const abf = a.abfall?.jahre || [];
     if (abf.length) teil += `<h3>Abfallgebühren</h3>${this._tabelle(["Jahr", "Abrechnung", "Vorauszahlung"], abf.map((j) => [String(j.jahr), eur(j.betrag), eur(j.vorauszahlung)]))}`;
     return teil;
+  }
+
+  // „Für dich“ unter dem Abschlag-Check: passt er nicht, gibt es dazu einen Hinweis – solange der offen ist, geht es dorthin
+  _fuerDichAbschlag(ab) {
+    if (ab.bewertung === "passt") return PebsFuerDich.html("nichts", "Nichts zu tun.");
+    const h = (this._d?.hinweise || []).find((x) => /^strom_abschlag_/.test(String(x.id)) && x.offen);
+    if (h) return PebsFuerDich.html("frage", `Der Hinweis „${esc(h.titel)}“ wartet auf deine Antwort.${this._imBerater() ? this._beraterKnopf("hinweise", h.id, true) : " Er steht weiter unten."}`);
+    return ab.bewertung === "zu_hoch"
+      ? PebsFuerDich.html("kann", "Du kannst den Abschlag beim Anbieter senken lassen. Lässt du ihn, kommt das Geld mit der Jahresrechnung zurück.")
+      : PebsFuerDich.html("kann", "Du kannst den Abschlag beim Anbieter erhöhen oder das Geld für die Nachzahlung zurücklegen.");
+  }
+
+  _fuerDichWasser(w) {
+    const l = w.luecken || [];
+    return l.length
+      ? PebsFuerDich.html("kann", `Für ${l.join(", ")} fehlt die Wasserabrechnung; die Kosten siehst du hier trotzdem, nur nicht die Kubikmeter. Findest du sie noch, trage sie unten bei „Fehlende Abrechnung nachtragen“ ein.`)
+      : PebsFuerDich.html("nichts", "Nichts zu tun. So kannst du vergleichen, ob die Zahlungen zu den Abrechnungen passen.");
   }
 
   // ------------------------------------------------------------------ Tab: Erbe & Vorsorge
@@ -5397,7 +5456,7 @@ class PebsStromWasserKarte extends HTMLElement {
       <div class="klein">Alle Fristen stehen auch im Kalender „peBs Strom &amp; Wasser Fristen“.</div>`;
     const docs = d.dokumente || [];
     if (d.finanzguru) teil += `<div class="klein">Finanzguru-Export: ${esc(d.finanzguru.datei || "")} vom ${datum(d.finanzguru.stand)} · ${d.finanzguru.buchungen || 0} Buchungen aus ${(d.finanzguru.konten || []).length} Konten – Grundsteuer, Rundfunk, Wasser, Strom und Einspeisung laut Konto.${d.finanzguru.nicht_lesbar ? ` <span class="warn">${d.finanzguru.nicht_lesbar === 1 ? "1 Zeile" : `${d.finanzguru.nicht_lesbar} Zeilen`} im Export nicht lesbar und deshalb hier nicht mitgerechnet – peBs Kontoauszüge fragt dazu im Persönlichen Assistenten unter „Zu entscheiden“.</span>` : ""}</div>`;
-    if (docs.length) teil += `<h3>Gefundene Unterlagen (${docs.length})</h3>${this._tabelle(["Dokument", "Datum", "Art", "Quelle"], docs.slice(0, 80).map((x) => [x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener"${pebsPaperless(x.url, x.titel)}>${esc(x.titel || x.id)}</a>` : esc(x.titel || x.id), datum(x.datum), esc((x.arten || []).join(", ")), esc(x.quelle)]))}`;
+    if (docs.length) teil += `<h3>Gefundene Unterlagen (${docs.length})</h3><div class="klein">Rechnungen, Verträge und Bescheide, aus denen diese Karte ihre Zahlen hat.${docs.length > 80 ? " Gezeigt werden die ersten 80." : ""}</div>${PebsFuerDich.html("nichts", "Nichts zu tun. Neue Unterlagen kommen von selbst dazu. Ein Dokument, das nicht hierher gehört, nimmst du im peBs Assistenten heraus (am Dokument: „Gehört nicht zu Strom &amp; Wasser“).")}${this._tabelle(["Dokument", "Datum", "Art", "Quelle"], docs.slice(0, 80).map((x) => [x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener"${pebsPaperless(x.url, x.titel)}>${esc(x.titel || x.id)}</a>` : esc(x.titel || x.id), datum(x.datum), esc((x.arten || []).join(", ")), esc(x.quelle)]))}`;
     return teil;
   }
 

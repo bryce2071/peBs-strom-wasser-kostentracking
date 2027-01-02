@@ -76,6 +76,8 @@ calculator. German user interface. Not legal, tax or energy advice.*
   beantworten; alle Fristen auch im Kalender `calendar.pebs_strom_wasser_fristen`. Die Haus-Karte zeigt und zählt nur
   Hinweise zu Strom, Heizung & PV, Wasser, Grundsteuer und Abgaben – die zu Erbe & Vorsorge stehen in
   der eigenen Karte.
+- **Kasten „Für dich“** (ab 2.12): Listen, die nur etwas zeigen, sagen in einem Satz, was sie sind, und darunter farbig, was das für
+  dich heißt – grün = nichts zu tun, blau = freiwillig, orange = eine Antwort fehlt, mit dem Weg dorthin.
 
 ## Installation
 

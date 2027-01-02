@@ -677,3 +677,16 @@ In der Karte hinter dem Fragezeichen erklärt („Volle Breite“).
   CLAUDE.md); hier ist dafür kein Code nötig. Voraussetzung: Der Knopf trägt die Kennung in einem `data-`Merkmal, und dieselbe geht
   als `eintrag` an `oeffnen`. Neue Felder für Reiter oder Filter dort in `FELDER` aufnehmen oder in `pebsZustand()` nennen.
 - Erklärt hinter dem Fragezeichen („Sprung in den Berater – und genau dorthin zurück“); `werkzeuge/karten_pruefen.py` prüft das.
+
+## Kasten „Für dich“ (ab 2.12.0, gemeinsamer Baustein `PebsFuerDich`)
+
+- Wunsch des Nutzers (2.1.2027, Anlass: „Lücken im Export“ in peBs Kontoauszüge – „welchen Zweck hat das, was soll ich tun?“):
+  Jeder Abschnitt, der nur etwas auflistet, sagt zuerst in einem Satz, was er zeigt, und dann im Kasten „Für dich“, was das
+  heißt: `nichts` (grün, nichts zu tun), `kann` (blau, freiwillig), `frage` (orange, wartet auf eine Antwort – immer mit dem
+  Weg dorthin). Neue Listen nicht ohne diesen Kasten ausliefern.
+- `PebsFuerDich.html(art, text)`; eingebunden mit `PebsFuerDich.anbinden(this.shadowRoot)` nach `PebsLeeren.anbinden(…)`. Der
+  Baustein steht vor „✕ zum Leeren“ und ist in allen Karten damit gleich – Änderungen überall mitziehen (peBs Kontoauszüge
+  hat seit 1.62.0 dafür die eigene Methode `_fuerDich`).
+- Hier: „Abschlag-Check“ (`_fuerDichAbschlag`: grün, wenn er passt; orange mit Sprung, solange der Hinweis `strom_abschlag_…` offen ist; sonst blau); „Laut Konto“, „Abbuchungen rund ums Haus“, „Gefundene Unterlagen“ (grün), „Erstattungen laut Konto“ (blau: eigener Anteil); Wasser „Kosten laut Konto“ (`_fuerDichWasser`: blau, wenn Jahre ohne Abrechnung fehlen).
+- `frage` nur, wenn es wirklich einen offenen Eintrag gibt – sonst entsteht eine Aufforderung ohne Ziel. Der Kasten zählt in
+  keiner orangen Zahl mit.
