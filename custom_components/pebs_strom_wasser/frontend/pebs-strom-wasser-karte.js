@@ -5,7 +5,7 @@
  * Beide holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "2.11.0";
+const VERSION = "2.11.1";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
@@ -3842,6 +3842,7 @@ class PebsStromWasserKarte extends HTMLElement {
   _hilfeAllgemein() {
     // Bedienung – gleich in beiden Karten
     const bedienung = [
+      "<b>Sprung in den Berater – und genau dorthin zurück (neu mit peBs Assistent 1.126):</b> „Im Berater entscheiden“ und „Im Berater ansehen“ landen genau beim betroffenen Eintrag – auch wenn er dort schon zurückgestellt oder erledigt ist. Er ist umrandet und steht oben im Bild. „Zurück zu …“ und die Zurück-Geste führen in denselben Reiter an dieselbe Stelle – mit allem, was dort aufgeklappt, gefiltert oder gesucht war. Ist der Eintrag im Berater inzwischen erledigt oder zurückgestellt, geht es hier beim nächsten weiter. Gemerkt wird das nur auf diesem Gerät.",
       "<b>Fragezeichen und Zahnrad (neu in 2.2):</b> Alle Erklärungen stehen jetzt hinter dem <b>Fragezeichen</b> rechts über der Karte – zuerst die zum gerade offenen Reiter, darunter die allgemeinen. Hinter dem <b>Zahnrad</b> daneben stehen die Einstellungen des Tarif-Checks (früher unten im Reiter „Tarif-Check“) und die Schalter „Im Menü mitzählen“. Beide Bereiche schließt du oben oder unten an der farbigen Zeile.",
       "<b>Auf- und Zuklappen (neu in 2.2):</b> Jede aufklappbare Zeile zeigt rechts einen Doppelpfeil und reagiert auf ganzer Breite. Ist sie offen, steht an ihrem Ende die Zeile „Zuklappen“. Neu in 2.10: Kacheln, „Zum Tarif-Check“ und andere Verweise zeigen ihren Inhalt gleich darunter, ohne Sprung in einen anderen Reiter.",
       "<b>Fragen an Claude als orange Zahl (neu in 1.28):</b> Hast du über „Claude fragen“ etwas gefragt, steht eine orange Zahl mit Sprechblase am Eintrag, am Bereich und am Reiter, an dem du gefragt hast – genauso links im Menü und oben am Tab. Sie zählt vom Absenden, bis du die Antwort gesehen hast. Grau ist sie, wenn „Fragen an Claude“ im Balken über der Karte nicht mitzählt.",
