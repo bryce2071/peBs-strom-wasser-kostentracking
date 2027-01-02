@@ -5,7 +5,7 @@
  * Beide holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "2.8.0";
+const VERSION = "2.9.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
@@ -100,6 +100,14 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
    peBs-Karten): Merkmal für einen Link, Knopf oder ein Bild, den Tipp fängt der Assistent ab. Ohne ihn bleibt ein Link ein
    gewöhnlicher Link. pebsPaperless: Merkmal für einen Link nach Paperless. */
 const pebsAnsehen = (o) => ` data-pebs-ansehen="${esc(JSON.stringify(o))}"`;
+/* Liste drucken (ab peBs Assistent 1.124.0, gleich in allen peBs-Karten mit einer Druck-Liste): Seiten in der gemeinsamen
+   Ansicht, gleich mit den Druckangaben – geht auch in der App. Ohne den Assistenten false: dann das Browserfenster. */
+const pebsListe = (hass, o) => {
+  const pa = window.pebsAssistent;
+  if (typeof pa?.liste !== "function" || !pa.da(hass)) return false;
+  pa.liste(hass, o);
+  return true;
+};
 const pebsPaperless = (link, titel) => {
   const m = /\/documents\/(\d+)\/(?:details|preview)/.exec(link || "");
   return m ? pebsAnsehen({ paperless_id: Number(m[1]), titel: titel || `Paperless #${m[1]}`, link }) : "";
@@ -3621,7 +3629,7 @@ class PebsStromWasserKarte extends HTMLElement {
         "Kacheln für Strompreis, Stromkosten und Abschlag, Wasser, Grundsteuer, laufende Hauskosten, Sparpotenzial, Autarkie und die nächste Frist – antippen führt in den passenden Bereich.",
         "„Was kostet das Haus im Monat?“, „Das Wichtigste jetzt“, die nächsten 12 Monate und die Energie- und Wasserkosten je Jahr.",
         "<b>Neu in 1.11:</b> Die Kachel Vorsorge ist weg; „Das Wichtigste jetzt“ und die Zahl der offenen Hinweise zeigen nur noch Hinweise rund ums Haus. Wo Erbe &amp; Vorsorge jetzt steht, steht oben unter „Wichtig zu wissen“.",
-        "Das Drucker-Symbol oben druckt die Übersicht.",
+        "Das Drucker-Symbol oben zeigt die Übersicht als Seiten und druckt sie direkt auf deinem Drucker (neu in 2.9) – auch aus der App am Handy. Dafür braucht es den peBs Assistenten ab 1.124; ohne ihn geht wie früher ein Browserfenster auf.",
         "Unter jedem Hinweis in „Das Wichtigste jetzt“: <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>.",
       ],
       strom: [
@@ -5108,11 +5116,14 @@ class PebsStromWasserKarte extends HTMLElement {
     const hs = (d.hinweise || []).filter((h) => h.offen && HAUS_BEREICHE.includes(h.bereich)).map((h) => `<li><b>${esc(SCHWERE_TEXT[h.schwere] || "")}:</b> ${esc(h.titel)}${h.frist ? ` (bis ${datum(h.frist)})` : ""}</li>`).join("");
     const fr = (d.fristen || []).map((f) => `<tr><td>${datum(f.datum)}</td><td>${esc(f.titel)}</td></tr>`).join("");
     const vs = (d.strom?.vertraege || []).map((v) => `<tr><td>${esc(v.lieferant)}</td><td>${esc(v.tarif || "")}</td><td>${datum(v.von)} – ${v.bis ? datum(v.bis) : "laufend"}</td><td>${ct(v.ap_ct_brutto)}</td></tr>`).join("");
+    const titel = `Strom, Wasser & Haus – Stand ${datum(d.stand)}`;
+    const html = `<h1>${esc(titel)}</h1><table>${fakten.map(([a, b]) => `<tr><th>${a}</th><td>${esc(b)}</td></tr>`).join("")}</table>
+      <h2>Offene Hinweise</h2>${hs ? `<ul>${hs}</ul>` : "<p>Keine offenen Hinweise.</p>"}<h2>Fristen</h2>${fr ? `<table>${fr}</table>` : "<p>Keine Fristen.</p>"}<h2>Stromverträge</h2><table><thead><tr><th>Lieferant</th><th>Tarif</th><th>Zeitraum</th><th>Arbeitspreis</th></tr></thead>${vs}</table>`;
+    if (pebsListe(this._hass, { titel, html })) return;
     const w = window.open("", "_blank");
     if (!w) return;
     w.document.write(`<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Strom, Wasser & Haus</title><style>body{font:12px system-ui,sans-serif;margin:24px}table{border-collapse:collapse;width:100%;margin-bottom:12px}td,th{border-bottom:1px solid #ccc;padding:4px 6px;text-align:left}h1{font-size:18px}h2{font-size:14px;margin-top:18px}</style></head><body>
-      <h1>Strom, Wasser &amp; Haus – Stand ${datum(d.stand)}</h1><table>${fakten.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join("")}</table>
-      <h2>Offene Hinweise</h2><ul>${hs}</ul><h2>Fristen</h2><table>${fr}</table><h2>Stromverträge</h2><table><tr><th>Lieferant</th><th>Tarif</th><th>Zeitraum</th><th>Arbeitspreis</th></tr>${vs}</table></body></html>`);
+      ${html}</body></html>`);
     w.document.close();
     w.focus();
     w.print();
