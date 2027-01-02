@@ -1,5 +1,10 @@
 # Hinweise für Claude
 
+**Erster Schritt bei jeder Änderung** (Regel des Nutzers vom 2.1.2027): die Prüfliste durchgehen – `docs/pruefliste.md` im Repo
+peBs-ha-assistent. Sind alle festen Regeln in dieser Karte enthalten und richtig umgesetzt, und stimmen die Hilfetexte hinter dem
+Fragezeichen noch? Was fehlt oder falsch ist, gleich mit ändern und ihm danach sagen. Schnellprüfung (zeigt nur Abweichungen):
+`python werkzeuge/karten_pruefen.py <Repo-Ordner>` im Repo peBs-ha-assistent.
+
 ## Versionsnummern und Releases
 
 - Umbenannt am 28.12.2026: Das Repo hieß bis dahin `peBs-strom-wasser-kostentracking`. GitHub leitet alte Adressen weiter; der Marketplace
@@ -11,7 +16,7 @@
   - `custom_components/pebs_strom_wasser/frontend/pebs-strom-wasser-karte.js` (`VERSION`)
 - Nach dem Push auf `main` legt die Action „Release“ (`.github/workflows/release.yml`) Tag und GitHub-Release mit dieser Nummer an (ohne „v“, z. B. `1.0.0`). Die Commit-Texte seit dem letzten Release werden zu den Release-Notes, die Home Assistant im Update-Dialog zeigt – deshalb als Betreff „x.y.z: Was ist neu“ und darunter kurz auf Deutsch, was sich ändert.
 - Ohne neue Nummer gibt es kein Release, und der Marketplace in Home Assistant bietet kein Update an; die Action schlägt dann fehl. Tags und Releases nicht von Hand anlegen oder verschieben.
-- In Home Assistant installieren: warten, bis GitHub das Release zeigt (`git ls-remote --tags origin`), dann im Marketplace `update_information` und `download` für dieses Repo, danach Home Assistant neu starten.
+- In Home Assistant installieren: warten, bis GitHub das Release zeigt (`git ls-remote --tags origin`), dann im Marketplace `update_information` und `download` für dieses Repo. Den Neustart nie selbst auslösen, sondern in die Neustart-Zentrale eintragen (`pebs_logs_auswertung.neustart`: vor der Installation `aktion: arbeite`, danach `aktion: wunsch`; Regel seit 29.12.2026).
 
 ## Erklärungen in der Karte
 
@@ -649,3 +654,17 @@ Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgeleg
   bekommt den Doppelpfeil) und `.orte`; beim Antippen `.umschalten(el, () => html)`, nach jedem Zeichnen und vor dem Anbinden der
   Klicks `.zeichnen()`, beim Wechsel des Reiters `.leeren()`.
 - Aktion `zu-tab`: Der Inhalt des Ziel-Reiters wird an Ort und Stelle eingeblendet.
+
+## Volle Breite
+
+Regel des Nutzers (30.12.2026) für alle peBs-Karten: Die Karte nutzt immer die ganze Breite, passend zum Gerät. Keine feste
+Höchstbreite (`max-width` in Pixeln) und kein `margin: 0 auto` am äußeren Rahmen (`:host`, `ha-card`, äußerster Behälter); begrenzt
+werden dürfen nur Teile im Inneren. Steht eine Karte allein auf einer Ansicht, gehört sie in eine Ansicht vom Typ `panel`.
+In der Karte hinter dem Fragezeichen erklärt („Volle Breite“).
+
+## Keine Zeile still weglassen (ab 2.11.0)
+
+- Grundregel des Nutzers (2.1.2027) für jedes Einlesen in jeder peBs-Integration: nie eine nicht lesbare Zeile weglassen, ohne es zu
+  sagen. `finanzguru.py` ist wieder dieselbe Datei wie in peBs Kontoauszüge (Stand 1.65.0); `lesen` liefert `nicht_uebernommen`.
+- `_finanzguru_lesen` gibt die Anzahl als `nicht_lesbar` weiter (Status der Quelle, Karte orange beim Export). Gefragt wird nur in
+  peBs Kontoauszüge (Gruppe `import_zeilen` im Berater); eine dort ergänzte Buchung kennt diese Integration nicht.

@@ -654,7 +654,8 @@ class Uebersicht:
                                               **erg}
         self.status["quellen"]["finanzguru"] = {"zustand": "ok", "datei": datei["pfad"].rsplit("/", 1)[-1],
                                                 "ordner": ordner, "stand": alt.get("stand"),
-                                                "buchungen": alt.get("anzahl"), "konten": len(alt.get("konten") or [])}
+                                                "buchungen": alt.get("anzahl"), "konten": len(alt.get("konten") or []),
+                                                "nicht_lesbar": alt.get("nicht_lesbar") or 0}
 
     async def _mails(self, meldungen: list[str]) -> None:
         zugang = quellen.imap_zugang(self.hass, self.opt.get(CONF_IMAP))
@@ -1033,8 +1034,10 @@ class Uebersicht:
 
 def _finanzguru_lesen(inhalt: bytes, pfad: str) -> dict[str, Any]:
     """Export lesen und auswerten (im Executor). Gespeichert wird nur die Auswertung, keine einzelnen Buchungen."""
-    buchungen = finanzguru.lesen(inhalt)["buchungen"]
+    roh = finanzguru.lesen(inhalt)
+    buchungen = roh["buchungen"]
     erg = finanzguru.fuer_strom_wasser(buchungen, finanzguru.stand(buchungen, pfad))
+    erg["nicht_lesbar"] = roh["nicht_uebernommen"]  # nie still weglassen: die Karte nennt sie, gefragt wird in peBs Kontoauszüge
     for k in erg["konten"]:
         k.pop("kontostand", None)
     return erg

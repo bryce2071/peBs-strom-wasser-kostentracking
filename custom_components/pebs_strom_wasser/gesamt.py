@@ -94,7 +94,8 @@ def berechnen(k: dict[str, Any], daten: dict[str, Any], ha: dict[str, Any], spot
         "kennzahlen": kz, "hinweise": hs, "fristen": fr, "strom": s, "energie": en, "wasser": w, "zaehler": zl,
         "abgaben": ab,
         "finanzguru": {"stand": export.get("stand"), "datei": str(export.get("pfad") or "").rsplit("/", 1)[-1],
-                       "buchungen": export.get("anzahl"), "konten": [x.get("name") for x in export.get("konten") or []]}
+                       "buchungen": export.get("anzahl"), "konten": [x.get("name") for x in export.get("konten") or []],
+                       "nicht_lesbar": export.get("nicht_lesbar") or 0}
         if export else None,
         "vorsorge": v, "dynamisch": dyn, "tarifcheck": tc, "dokumente": dokumente[:200],
         "eingaben": {x: e.get(x) for x in ("tarife", "zaehler", "abrechnungen", "grundsteuer")},

@@ -4,7 +4,7 @@ import json
 
 import pytest
 from conftest import FINANZGURU
-from test_finanzguru import STAND, beispiel
+from test_finanzguru import STAND, beispiel, xlsx, z
 
 from custom_components.pebs_strom_wasser import abgaben, auslesen, auswertung, finanzguru, gesamt
 
@@ -76,3 +76,13 @@ def test_gesamt_mit_export(export):
     assert erg["finanzguru"]["datei"] == "20260115-Export-Alle_Buchungen.xlsx"
     assert any(h["id"].startswith("konto_strom_neu") for h in erg["hinweise"])
     assert erg["abgaben"]["grundsteuer"]["summe_jahr"] == 500.0
+
+
+def test_unlesbare_zeile_wird_gezaehlt():
+    """Grundregel ab 2.11.0: nie still weglassen – die Zahl geht an die Karte."""
+    zeile = z("2026-05-04", 12.5, "Muster GmbH")
+    kaputt = list(zeile)
+    kaputt[3] = "##"
+    erg = finanzguru.lesen(xlsx([zeile, kaputt]))
+    assert len(erg["buchungen"]) == 1 and erg["nicht_uebernommen"] == 1
+    assert "Betrag nicht lesbar" in erg["probleme"][0]["gruende"][0]
