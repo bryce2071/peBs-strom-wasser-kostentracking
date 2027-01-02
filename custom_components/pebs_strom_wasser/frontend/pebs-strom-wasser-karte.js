@@ -5,7 +5,7 @@
  * Beide holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "2.7.1";
+const VERSION = "2.8.0";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
@@ -96,6 +96,14 @@ const datum = (iso) => {
 };
 const monat = (ym) => { const [j, m] = String(ym).split("-"); return `${["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"][Number(m) - 1] || m} ${String(j).slice(2)}`; };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/* Groß ansehen, zoomen und drucken in der gemeinsamen Ansicht des peBs Assistenten (ab dessen 1.122.0; gleich in allen
+   peBs-Karten): Merkmal für einen Link, Knopf oder ein Bild, den Tipp fängt der Assistent ab. Ohne ihn bleibt ein Link ein
+   gewöhnlicher Link. pebsPaperless: Merkmal für einen Link nach Paperless. */
+const pebsAnsehen = (o) => ` data-pebs-ansehen="${esc(JSON.stringify(o))}"`;
+const pebsPaperless = (link, titel) => {
+  const m = /\/documents\/(\d+)\/(?:details|preview)/.exec(link || "");
+  return m ? pebsAnsehen({ paperless_id: Number(m[1]), titel: titel || `Paperless #${m[1]}`, link }) : "";
+};
 // Was du früher zur selben Sache geantwortet hast (lernen.py)
 const wissenHtml = (x) => (x?.wissen?.satz ? `<p class="pebs-wissen"><ha-icon icon="mdi:school-outline"></ha-icon><span>${esc(x.wissen.satz)}</span></p>` : "");
 const tageBis = (iso) => Math.round((new Date(String(iso).slice(0, 10)) - new Date(new Date().toISOString().slice(0, 10))) / 86400000);
@@ -3552,6 +3560,7 @@ class PebsStromWasserKarte extends HTMLElement {
       "<b>„Stimmt nicht“ und eigene Antworten (neu in 2.5):</b> In der Auswahl „Zustand“ gibt es unter „abschließen“ jetzt <b>stimmt nicht</b> – für Hinweise, die falsch sind. Der Hinweis ist damit abgeschlossen, ohne dass etwas zu tun war; schreib in die Notiz, was wirklich war. Über das Suchfeld der Liste („Suchen oder neu …“) kannst du auch eine <b>eigene Antwort</b> eintippen, z. B. „ist längst bezahlt“: Die Integration liest daraus den passenden Zustand (erledigt, stimmt nicht, später …); erkennt sie nichts, steht der Hinweis auf „zu klären“ und zeigt deinen Text. Eigene Antworten stehen danach unter „eigene Antworten“ in der Liste, solange ein Hinweis sie trägt. Im Persönlichen Assistenten steht dafür unter „Anders beantworten …“ der Zustand „stimmt nicht“ und das Feld „Eigene Antwort“. Gespeichert bleibt eine Antwort so lange wie der Hinweis selbst.",
       "<b>Zustand als helles Feld mit Liste (neu in 2.4):</b> Der Zustand eines Eintrags ist kein Auswahlfeld des Geräts mehr, sondern ein helles Feld mit dem jetzigen Zustand und einem Pfeil – so wie „Gerätekategorie“ in der Geräteverwaltung und „Stand“ in der Hausanalyse. Antippen klappt direkt darunter die Liste auf: der jetzige Zustand ist blau hinterlegt, oben grenzt ein Suchfeld die Liste ein (die Tastatur geht erst auf, wenn du hineintippst). Eine Zeile antippen speichert sofort wie bisher; noch einmal aufs Feld tippen klappt die Liste ohne Änderung zu.",
       "<b>✕ zum Leeren:</b> Steht in einem Such- oder Eingabefeld etwas, zeigt es rechts ein ✕ – in Suchfeldern immer, in den anderen Feldern, während du darin schreibst (am Rechner auch beim Darüberfahren). Ein Tipp darauf leert das Feld; ein Suchfeld leert sich, ohne dass die Tastatur aufgeht. Strg+Z holt den Text gleich danach zurück. Datum und Uhrzeit haben kein ✕.",
+      "<b>Groß ansehen und drucken (neu in 2.8):</b> Abrechnungen und andere Unterlagen aus Paperless öffnen beim Antippen gleich hier groß statt in einem neuen Fenster; „In Paperless“ steht in der Ansicht. Dort gibt es Plus und Minus, zwei Finger zum Zoomen und „Drucken“: Das schickt es direkt an den Drucker zu Hause (Schwarzweiß voreingestellt; Farbe, Seiten und Exemplare wählst du vorher), gespeichert wird nichts. Das Kreuz oder die Zurück-Taste schließt die Ansicht, du bist wieder an derselben Stelle. Braucht den peBs Assistenten (ab 1.122).",
       "<b>Zuletzt aktualisiert (neu in 1.25):</b> Beim ⟳ steht immer mit Datum und Uhrzeit, wann die Daten zuletzt geholt wurden. Drückst du darauf, dreht es sich, bis es fertig ist – danach steht dort die neue Zeit.",
       "<b>Aktualisieren:</b> Drückst du oben „Aktualisieren“, dreht sich das ⟳ und ein Lichtstreifen läuft über den Knopf („Wird aktualisiert …“), bis Dokumente, Mails und Preise neu geholt sind. Danach steht dort kurz „Aktualisiert“ mit ✓ (grün) – klappt es nicht, „Nicht aktualisiert“ (rot) mit dem Grund darunter. Holt die Integration gerade von selbst neue Daten (Zeitplan), dreht sich der Knopf ebenfalls.",
     ];
@@ -3892,7 +3901,7 @@ class PebsStromWasserKarte extends HTMLElement {
 
   _doks(docs) {
     if (!docs || !docs.length) return "";
-    return `<div class="quellen">Dokumente: ${docs.slice(0, 6).map((x) => (x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.titel || x.id)}</a>` : `<span title="${esc(x.quelle)}">${esc(x.titel || x.id)}</span>`)).join(" · ")}${docs.length > 6 ? ` (+${docs.length - 6})` : ""}</div>`;
+    return `<div class="quellen">Dokumente: ${docs.slice(0, 6).map((x) => (x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener"${pebsPaperless(x.url, x.titel)}>${esc(x.titel || x.id)}</a>` : `<span title="${esc(x.quelle)}">${esc(x.titel || x.id)}</span>`)).join(" · ")}${docs.length > 6 ? ` (+${docs.length - 6})` : ""}</div>`;
   }
 
   _legende(eintraege) {
@@ -3983,7 +3992,7 @@ class PebsStromWasserKarte extends HTMLElement {
     const ohneTun = zu ? STATUS_OHNE_TUN[st] || "" : "";
     const antwortText = kompakt ? "" : this._antwortText(h);
     const knoepfe = kompakt ? "" : this._antwortKnoepfe(h);
-    const beispiele = !kompakt && h.beispiele?.length ? `<div class="klein">${h.beispiele.slice(0, 5).map((b) => (b.url ? `<a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.titel)}</a>` : esc(b.titel))).join(" · ")}</div>` : "";
+    const beispiele = !kompakt && h.beispiele?.length ? `<div class="klein">${h.beispiele.slice(0, 5).map((b) => (b.url ? `<a href="${esc(b.url)}" target="_blank" rel="noopener"${pebsPaperless(b.url, b.titel)}>${esc(b.titel)}</a>` : esc(b.titel))).join(" · ")}</div>` : "";
     return `<div class="befund ${zu ? "erledigt" : ""} ${ohneTun ? "ohne-tun" : ""} ${st === "spaeter" ? "zurueck" : ""}" data-hinweis-id="${esc(h.id)}" data-anker="hinweis:${esc(h.id)}">
       <div class="b-kopf">${this._hHaken(h)}${this._schwere(h.schwere)}<ha-icon class="bereich" icon="${BEREICH_ICON[h.bereich] || "mdi:circle-small"}"></ha-icon><b>${esc(h.titel)}</b>${this._cz(`hinweis:${h.id}`)}</div>
       <div class="b-zahlen">${h.ersparnis ? `<span class="spar">bis ${eur0(h.ersparnis)}/Jahr</span>` : ""}${h.betrag ? `<span class="spar">${eur0(h.betrag)}</span>` : ""}${h.frist ? `<span class="frist">Frist ${datum(h.frist)}${tageBis(h.frist) >= 0 ? ` (in ${tageBis(h.frist)} Tagen)` : " (vorbei)"}</span>` : ""}${h.erstmals ? `<span class="seit">seit ${datum(h.erstmals)}</span>` : ""}</div>
@@ -4467,7 +4476,7 @@ class PebsStromWasserKarte extends HTMLElement {
         <label>Verbrauch (kWh/Jahr)<input name="kwh" inputmode="decimal" value="${s.kwh_jahr || ""}"></label>
         <div class="ergebnis"></div></form>`;
     const rech = s.abrechnungen || [];
-    if (rech.length) teil += `<h3>Abrechnungen</h3>${this._tabelle(["Zeitraum", "Lieferant", "kWh", "Betrag", "ct/kWh", "Ergebnis", "Dokument"], rech.slice().reverse().map((r) => [`${datum(r.von)} – ${datum(r.bis)}${r.schluss ? " (Schluss)" : ""}${r.korrigiert ? " <small>(korrigierte Fassung)</small>" : ""}`, esc(r.lieferant || ""), fmtZahl(r.kwh || 0, 0), eur(r.brutto), r.ct_effektiv ? fmtZahl(r.ct_effektiv, 2) : "–", r.ergebnis ? (r.ergebnis < 0 ? `<span class="runter">${eur(-r.ergebnis)} Guthaben</span>` : `<span class="rauf">${eur(r.ergebnis)}</span>`) : "–", (r.dokumente || []).map((x) => (x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">öffnen</a>` : esc(x.quelle || ""))).join(" ")]))}`;
+    if (rech.length) teil += `<h3>Abrechnungen</h3>${this._tabelle(["Zeitraum", "Lieferant", "kWh", "Betrag", "ct/kWh", "Ergebnis", "Dokument"], rech.slice().reverse().map((r) => [`${datum(r.von)} – ${datum(r.bis)}${r.schluss ? " (Schluss)" : ""}${r.korrigiert ? " <small>(korrigierte Fassung)</small>" : ""}`, esc(r.lieferant || ""), fmtZahl(r.kwh || 0, 0), eur(r.brutto), r.ct_effektiv ? fmtZahl(r.ct_effektiv, 2) : "–", r.ergebnis ? (r.ergebnis < 0 ? `<span class="runter">${eur(-r.ergebnis)} Guthaben</span>` : `<span class="rauf">${eur(r.ergebnis)}</span>`) : "–", (r.dokumente || []).map((x) => (x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener"${pebsPaperless(x.url, x.titel)}>öffnen</a>` : esc(x.quelle || ""))).join(" ")]))}`;
     const ko = s.konto;
     if (ko && (ko.anbieter || []).length) {
       teil += `<h3>Laut Konto (Finanzguru-Export)</h3>${this._tabelle(["Anbieter", "Zeitraum", "Abschlag", "Abschläge"], ko.anbieter.slice().reverse().map((a) => [`${esc(a.name)}${a.name === ko.aktuell ? ' <span class="chip">aktuell</span>' : ""}`, `${datum(a.von)} – ${datum(a.bis)}`, a.abschlag ? eur(a.abschlag) : "–", String(a.abschlaege || 0)]))}
@@ -4987,7 +4996,7 @@ class PebsStromWasserKarte extends HTMLElement {
     const ART = { kunde: "selbst abgelesen", abgelesen: "abgelesen", geschaetzt: "vom Versorger geschätzt", berechnet: "aus Mengen berechnet" };
     t += `<h3>Alle Ablesungen (${z.ablesungen.length})</h3>${this._tabelle(["Datum", `Stand (${e})`, "seit voriger", "Tage", "Ø am Tag", "Zähler", "Herkunft"], z.ablesungen.slice().reverse().map((a) => {
       const dok = a.dokument; const quelle = esc(QUELLE[a.quelle] || a.quelle || "");
-      return [datum(a.datum), `${fmtZahl(a.stand, 0)}${a.auffaellig ? ' <span class="warn" title="passt nicht zum Verlauf">⚠</span>' : ""}`, leer(a.menge) ? "–" : fmtZahl(a.menge, 0), leer(a.tage) ? "–" : String(a.tage), leer(a.pro_tag) ? "–" : fmtZahl(a.pro_tag, n1), esc(a.nummer || ""), `${dok?.url ? `<a href="${esc(dok.url)}" target="_blank" rel="noopener">${quelle}</a>` : quelle}${ART[a.art] ? `, ${ART[a.art]}` : ""}${a.auffaellig === "passt_nicht" ? ", vermutlich geschätzt" : ""}${a.notiz ? ` <small>${esc(a.notiz)}</small>` : ""}${a.quelle === "hand" && a.id ? ` <a data-aktion="loeschen" data-dienst="zaehlerstand_eintragen" data-id="${esc(a.id)}">löschen</a>` : ""}`];
+      return [datum(a.datum), `${fmtZahl(a.stand, 0)}${a.auffaellig ? ' <span class="warn" title="passt nicht zum Verlauf">⚠</span>' : ""}`, leer(a.menge) ? "–" : fmtZahl(a.menge, 0), leer(a.tage) ? "–" : String(a.tage), leer(a.pro_tag) ? "–" : fmtZahl(a.pro_tag, n1), esc(a.nummer || ""), `${dok?.url ? `<a href="${esc(dok.url)}" target="_blank" rel="noopener"${pebsPaperless(dok.url, dok.titel)}>${quelle}</a>` : quelle}${ART[a.art] ? `, ${ART[a.art]}` : ""}${a.auffaellig === "passt_nicht" ? ", vermutlich geschätzt" : ""}${a.notiz ? ` <small>${esc(a.notiz)}</small>` : ""}${a.quelle === "hand" && a.id ? ` <a data-aktion="loeschen" data-dienst="zaehlerstand_eintragen" data-id="${esc(a.id)}">löschen</a>` : ""}`];
     }), true)}`;
     const ends = (z.monate || []).filter((m) => !leer(m.stand_ende));
     if (ends.length) t += `<h3>Stand am Monatsende</h3>${this._tabelle(["Monat", `Stand (${e})`, "Menge", "Ø am Tag", "Kosten", "Herkunft"], ends.slice().reverse().map((m) => [`${monat(m.monat)}${m.laufend ? " bisher" : ""}`, fmtZahl(m.stand_ende, 0), fmtZahl(m.menge, wasser ? 1 : 0), fmtZahl(m.pro_tag, n1), leer(m.kosten) ? "–" : eur0(m.kosten), esc(herkunft(m.herkunft))]))}`;
@@ -5088,7 +5097,7 @@ class PebsStromWasserKarte extends HTMLElement {
       <div class="klein">Alle Fristen stehen auch im Kalender „peBs Strom &amp; Wasser Fristen“.</div>`;
     const docs = d.dokumente || [];
     if (d.finanzguru) teil += `<div class="klein">Finanzguru-Export: ${esc(d.finanzguru.datei || "")} vom ${datum(d.finanzguru.stand)} · ${d.finanzguru.buchungen || 0} Buchungen aus ${(d.finanzguru.konten || []).length} Konten – Grundsteuer, Rundfunk, Wasser, Strom und Einspeisung laut Konto.</div>`;
-    if (docs.length) teil += `<h3>Gefundene Unterlagen (${docs.length})</h3>${this._tabelle(["Dokument", "Datum", "Art", "Quelle"], docs.slice(0, 80).map((x) => [x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.titel || x.id)}</a>` : esc(x.titel || x.id), datum(x.datum), esc((x.arten || []).join(", ")), esc(x.quelle)]))}`;
+    if (docs.length) teil += `<h3>Gefundene Unterlagen (${docs.length})</h3>${this._tabelle(["Dokument", "Datum", "Art", "Quelle"], docs.slice(0, 80).map((x) => [x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener"${pebsPaperless(x.url, x.titel)}>${esc(x.titel || x.id)}</a>` : esc(x.titel || x.id), datum(x.datum), esc((x.arten || []).join(", ")), esc(x.quelle)]))}`;
     return teil;
   }
 
