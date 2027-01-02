@@ -566,11 +566,14 @@ class Uebersicht:
                 return
         fehlend: list[str] = []
         try:
-            dateien = await quellen.webdav_liste(self.hass, zugang, ordner, fehlend)
+            gross: list[str] = []
+            dateien = await quellen.webdav_liste(self.hass, zugang, ordner, fehlend, gross)
         except (quellen.QuellenFehler, TimeoutError, OSError) as err:
             meldungen.append(f"Synology Drive: {err}")
             self.status["quellen"]["drive"] = {"zustand": "fehler", "text": str(err)}
             return
+        for p in gross:
+            meldungen.append(f"Synology Drive {p}: zu groß zum Lesen")
         for o in fehlend:
             meldungen.append(f"Synology Drive: Ordner „{o}“ gibt es nicht (mehr)"
                              + (" – in den Einstellungen austragen." if o in eingetragen else "."))

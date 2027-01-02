@@ -213,9 +213,10 @@ async def _propfind_text(session: Any, zugang: dict[str, Any], pfad: str) -> tup
 
 
 async def webdav_liste(hass: HomeAssistant, zugang: dict[str, Any], ordner: list[str],
-                       fehlend: list[str] | None = None) -> list[dict[str, Any]]:
+                       fehlend: list[str] | None = None, gross: list[str] | None = None) -> list[dict[str, Any]]:
     """PDF-/Textdateien unter den Ordnern (bis DRIVE_TIEFE Ebenen). Ordner, die es nicht (mehr) gibt, kommen nach
-    ``fehlend`` – ein Fehler ist es erst, wenn keiner der Ordner da ist."""
+    ``fehlend`` – ein Fehler ist es erst, wenn keiner der Ordner da ist. ``gross`` (ab 2.12.2): Dateien über
+    DRIVE_MAX_GROESSE."""
     session = async_get_clientsession(hass, verify_ssl=zugang["ssl"])
     wurzel_pfad = urlsplit(zugang["url"]).path.rstrip("/")
     dateien: list[dict[str, Any]] = []
@@ -246,7 +247,10 @@ async def webdav_liste(hass: HomeAssistant, zugang: dict[str, Any], ordner: list
             if e["ordner"]:
                 if tiefe + 1 < DRIVE_TIEFE:
                     offen.append((e["pfad"].rstrip("/"), tiefe + 1))
-            elif e["pfad"].lower().endswith(DRIVE_ENDUNGEN) and 0 < e["groesse"] <= DRIVE_MAX_GROESSE:
+            elif e["pfad"].lower().endswith(DRIVE_ENDUNGEN) and e["groesse"] > DRIVE_MAX_GROESSE:
+                if gross is not None:
+                    gross.append(e["pfad"])
+            elif e["pfad"].lower().endswith(DRIVE_ENDUNGEN) and e["groesse"] > 0:
                 dateien.append(e)
     if fehlend is not None:
         fehlend.extend(weg)

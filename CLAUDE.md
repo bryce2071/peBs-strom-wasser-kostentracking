@@ -701,3 +701,10 @@ In der Karte hinter dem Fragezeichen erklärt („Volle Breite“).
 - Der gewählte Reiter muss `an`, `aktiv` oder `aria-selected="true"` tragen. Karten, deren Leiste beim Neuzeichnen dasselbe Element bleibt
   (BVB, FRITZ!Box, Kaufwünsche), brauchen ihn nicht. Kontoauszüge hat dafür `_reiterHalten`.
 - Geprüft am 2.1.2027 im Test-Browser (echtes Chrome, leere Inhalte, 360, 390 und 820 px breit), nicht auf einem echten Gerät.
+
+## Große Dateien aus Synology Drive (ab 2.12.2)
+
+- Regel des Nutzers vom 2.1.2027 für alle peBs-Integrationen: Eine zu große Datei wird verkleinert bzw. trotzdem gelesen, nie still
+  übergangen. Bis 2.12.1 nahm `quellen.webdav_liste` PDFs über 15 MB nicht in die Liste – das war die Grenze von Home Assistant fürs
+  Hochladen und gilt beim Lesen nicht. Jetzt `DRIVE_MAX_GROESSE` 150 MB, Größeres kommt über `gross` in die Meldungen.
+- Verkleinern macht nur der peBs Assistent (`zu_gross.auf_groesse`, CLAUDE.md dort: „Zu große Dateien ab 1.129.0“).

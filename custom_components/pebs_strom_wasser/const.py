@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_strom_wasser"
 NAME = "peBs Strom & Wasser"
-VERSION = "2.12.1"
+VERSION = "2.12.2"
 REPO = "https://github.com/bryce2071/peBs-ha-strom-wasser-analysen"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -160,7 +160,7 @@ DRIVE_TIEFE = 4
 DRIVE_THEMEN = ["vertraege/energie", "haus/energie", "haus/nebenkosten", "haus/kauf", "behoerden/recht",
                 "behoerden/gemeinde"]
 DRIVE_ENDUNGEN = (".pdf", ".txt")
-DRIVE_MAX_GROESSE = 15 * 1024 * 1024
+DRIVE_MAX_GROESSE = 150 * 1024 * 1024  # bis 2.12.1 15 MB – große Scans fehlten still
 # Gmail-Suche (X-GM-RAW, ohne Anführungszeichen): Finanzguru-Vorschau, Versorger, Rechnungen
 IMAP_SUCHEN_GMAIL = (
     "from:dein@finanzguru.de newer_than:2y",

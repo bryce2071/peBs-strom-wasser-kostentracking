@@ -5,7 +5,7 @@
  * Beide holen dieselben Daten per Dienst pebs_strom_wasser.daten; Eingaben gehen über die Dienste der Integration.
  */
 
-const VERSION = "2.12.1";
+const VERSION = "2.12.2";
 const DOMAIN = "pebs_strom_wasser";
 const HERKUNFT = "peBs Strom & Wasser";
 const STATUS_SENSOR = "sensor.pebs_strom_wasser_status";
@@ -3977,6 +3977,7 @@ class PebsStromWasserKarte extends HTMLElement {
       "Die Integration liest nur – Paperless, Drive und Mails, ohne Markierungen zu ändern – und speichert keine Zugangsdaten.",
       "<b>Paperless-Ordnung ist umgezogen (neu in 2.0):</b> Sie gehört jetzt ganz zum peBs Assistenten (ab 1.105) und braucht diese Integration nicht mehr. Claude räumt Paperless dort von selbst auf; Fragen stehen unter „Zu tun“. Deine Haken, Notizen und „So lassen“ hat der Assistent übernommen.",
       "<b>Erbe &amp; Vorsorge (neu in 1.11):</b> Eigene Karte und eigener Tab im Dashboard Finanzen. Diese Karte zeigt nur, was ums Haus geht; „Das Wichtigste jetzt“, die Kachel Sparpotenzial und der Sensor „Offene Hinweise“ zählen nur diese Hinweise.",
+      "<b>Große Dateien (neu in 2.12.2):</b> Aus Synology Drive werden Dateien bis 150 MB gelesen. Vorher fehlten Scans über 15 MB, ohne dass es irgendwo stand. Noch größere stehen jetzt bei den Meldungen.",
       `<b>Ordner in Synology Drive (neu in 1.10):</b> Welche Ordner gelesen werden, sagt peBs Ordnerstruktur – Strom &amp; Gas, Heizung &amp; Energie, Nebenkosten &amp; Gemeinde, Kauf &amp; Grundbuch sowie Recht &amp; Vorsorge (für die Karte Erbe &amp; Vorsorge) aus ihrer angelegten Struktur, in allen Bereichen (z. B. „Meine Dateien“ und ein gemeinsamer Ordner). Hat ein Bereich noch keine Struktur (etwa ein gemeinsamer Ordner vor dem Aufräumen), nennt peBs Ordnerstruktur dort die vorhandenen Ordner, die zu diesen Themen passen; Ordner mit unklarem Inhalt bleiben außen vor. Benennst oder verschiebst du dort einen dieser Ordner, liest diese Integration von selbst den neuen. Eigene Ordner aus den Einstellungen kommen dazu; ohne peBs Ordnerstruktur sucht sie wie bisher selbst. Ordner, die es nicht mehr gibt, werden übersprungen und oben als Meldung genannt.${this._driveOrdnerText()}`,
       "Jeder Hinweis hat eine Quelle und lässt sich als erledigt, ignoriert oder mit Notiz beantworten. Alle Fristen stehen auch im Kalender „peBs Strom &amp; Wasser Fristen“.",
       ...bedienung,
